@@ -1,0 +1,6 @@
+# AI1 distortion 모듈 의존성
+opencv-python>=4.9
+numpy>=1.26
+# Week 2~3에 추가 예정:
+# ultralytics        # YOLO 기준 사물(문틀/타일) 검출
+# matplotlib         # 보정 전/후 비교 시각화
