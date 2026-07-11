@@ -1,1 +1,14 @@
 dataset/
+
+# Claude Code
+.claude/
+
+# 데이터셋 원본 (연구용, 미배포)
+ai/distortion/data/*
+!ai/distortion/data/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.env
