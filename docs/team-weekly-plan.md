@@ -1,305 +1,219 @@
 # Fake Estate AI — 상세 실행 계획
 
-버전: v1
-최종 수정: 2026-07-10
+버전: v2
+최종 수정: 2026-07-12
+변경 사유: 지도교수 1차 피드백 반영 — 프로젝트 중심축을 "사진 분석"에서
+"광고 표시값 ↔ 공적 장부(건축물대장·실거래가) 대조"로 전환
 
 ---
 
-## 0. 개요
+## 0. 변경 배경 (v1 → v2)
 
-* 파일 경로는 README의 프로젝트 구조(`backend/app/...`, `ai/distortion/...`, `ai/ela/...`, `ai/sunlight/...`, `ai/gan_detection/...`)를 그대로 따릅니다. 실제 구현 시 폴더명이 다르면 이 문서도 함꼐 업데이트해주세요.
-* 표기된 라이브러리·알고리즘은 예시로, 변경할 경우 이 문서와 `api-specification.md`를 함께 업데이트해주세요.
+지도교수 1차 피드백의 핵심 논리는 다음과 같습니다.
 
----
+1. **허위매물의 전형은 사진 조작이 아니라 미끼매물**이다. 국토교통부·업계가 공통으로 꼽는
+   전형적 수법은 존재하지 않거나 거래 의사가 없는 매물로 손님을 유인하는 영업(2023년
+   3~5월 특별단속 5,966건 적발)이며, 사진 왜곡(포토샵 등)은 여러 유형 중 하나일 뿐이다.
+2. **정부가 이미 하고 있고, 그 방식은 사진 분석이 아니라 DB 대조**다. 한국부동산원이
+   국토교통부고시 제2021-1489호로 표시·광고 모니터링 위탁기관으로 지정되어, 매물 DB와
+   실거래·임대차신고 DB를 연계해 거래완료 여부를 검증한다(적발 매물은 당일 삭제).
+   확대 경로: 2022.1 아파트 매매 → 2023.6 아파트 전월세 → 2024.1 오피스텔 →
+   2026.2 연립·다세대. **원룸·다가구·고시원은 아직 이 모니터링 대상이 아니다** — 이것이
+   우리 프로젝트가 파고들 빈틈이다.
+3. **사진에서 면적을 추정할 필요가 없다.** 건축물대장에는 전유면적이 법적으로 확정된
+   값으로 이미 들어 있고, 주소만 있으면 API로 즉시(오차 0%) 조회된다. 반면 사진 기반
+   실면적 역산은 목표 오차 10%를 감수해야 하는 데다, 플랫폼 업로드 시 EXIF(초점거리 등)가
+   대부분 제거되어 왜곡 보정 자체가 어렵고, 문틀·타일도 실제로는 규격이 제각각이라
+   기준물로 불안정하다. ELA도 플랫폼 재압축 시 신호가 뭉개져 무력화된다.
 
-## 1. 팀 구성
+**새 포지셔닝(가장 강한 차별성 문장):**
 
-| 표기      | 역할                    | 담당  |
-| ------- | --------------------- | --- |
-| PM      | PM / 기획 / 발표          | 길유림 |
-| Backend | Backend               | 진주영 |
-| AI 1    | AI 1 — 왜곡 보정 · GAN 탐지 | 임윤수 |
-| AI 2    | AI 2 — ELA · 채광 시뮬레이션 | 조현호 |
+> 정부는 아파트가 팔렸는지를 본다. 우리는 원룸이 광고한 대로인지를 본다.
 
----
+팀명 '헛방'이 이 포지셔닝과 정확히 맞습니다. 사진 기반 모듈(왜곡보정·ELA)은
+**폐기가 아니라 보류**이며, "사진으로 추정하는 대신 공적 장부와 대조하는 쪽이
+정확해서 바꿨다"는 판단력의 증거로 발표에 활용합니다. 관련 코드/조사자료는
+`ai/distortion/`, `ai/ela/`에 그대로 남겨둡니다.
 
-## 2. AI ↔ Backend 데이터
-
-AI가 아래 스키마로 결과를 반환하면 Backend는 그대로 DB 저장 + API 응답에 사용합니다. (전체 응답 예시는 `api-specification.md` 4-2 참고)
-
-**AI 1 → Backend (왜곡 보정 결과)**
-
-```json
-{
-  "reference_image": "corrected",
-  "distortion_coefficient": 0.42,
-  "detected_reference_objects": [
-    { "label": "door_frame", "bbox": { "x_min": 0.12, "y_min": 0.30, "x_max": 0.28, "y_max": 0.95 }, "assumed_real_width_cm": 90 }
-  ],
-  "estimated_area_m2": 24.3,
-  "area_diff_percent": 13.2,
-  "exaggerated_regions": [
-    { "bbox": { "x_min": 0.55, "y_min": 0.10, "x_max": 0.95, "y_max": 0.60 }, "severity": "high" }
-  ]
-}
-```
-
-* `bbox`는 정규화 좌표(0.0~1.0, 좌상단 원점)로, 픽셀 좌표 아님에 주의.
-* `reference_image`는 이 bbox가 원본(`original`) 기준인지 보정본 (`corrected`) 기준인지 명시.
-
-**AI 2 → Backend (ELA 결과)**
-
-```json
-{
-  "edit_score": 78,
-  "edited_regions": [
-    { "bbox": { "x_min": 0.40, "y_min": 0.05, "x_max": 0.60, "y_max": 0.25 }, "type": "wallpaper_defect_suspected", "confidence": 0.81 }
-  ]
-}
-```
-
-**AI 1(optional) → Backend (GAN 탐지 결과)**
-
-```json
-{ "ai_generated_probability": 0.12, "verdict": "real" }
-```
-
-**AI 2(optional) → Backend (채광 결과)**
-
-```json
-{ "sun_azimuth": 235.4, "sun_altitude": 52.1, "estimated_daylight_hours": 6.5, "visualization_url": "https://.../sunlight/xxx.png" }
-```
+* 파일 경로는 README의 프로젝트 구조를 그대로 따릅니다. 폴더명이 바뀌면 이 문서도 함께 업데이트해주세요.
+* 표기된 라이브러리·API·법령 조문은 변동될 수 있으므로, 실제 신청/구현 전에 팀원이 직접 재확인할 것.
 
 ---
 
-## 3. Week 1 (7/6~7/12) — 사전 준비 & 아키텍처 확정
+## 1. 팀 구성 (v2)
 
-**공통**
-- 기술스택 최종 확정
-- Github 레포지토리 생성, 브랜치 전략(main/feature) 및 Commit Convention 확정
-- Github Issues에 7주 로드맵 등록 (Week별 Milestones 생성)
+| 역할 | 담당 업무 | 담당 |
+| --- | --- | --- |
+| Backend (대표) | 건축물대장·실거래가 API 연동, 표시값 대조 엔진 | 진주영 |
+| AI 1 | 이미지 합성 판별(범위 축소), 데이터 수집·정리 | 임윤수 |
+| Web/UI | 웹 서비스, 대조 리포트 UI, 지도 시각화 | 조현호 |
+| PM / 언어분석 | 명시의무·과장 표현 텍스트 분석, 과장 표현 사전 구축, 공인중개사법 검토, 발표 | 길유림 |
 
-**PM**
-* 국토교통부 허위매물 모니터링 통계자료(2025.10, 대학가 10곳 대상, 1,100건 중 321건 허위·과장) 원문 확보 및 발표자료용 인용 형태로 정리 → `docs/research/problem-statement.md`
-
-**AI 1**
-- 광각 왜곡 이미지 데이터셋 수집 (부동산 플랫폼 크롤링/공개 데이터셋)
-	- 소스: 직방/다방 등 플랫폼 공개 매물 사진(스크린샷 방식, 크롤링 시 저작권/이용약관 확인) 또는 공개 실내 이미지 데이터셋(예: Structured3D, LSUN bedroom/living room)으로 대체
-	- 왜곡이 뚜렷한 사진(광각/어안 느낌) 위주로 선별, 파일명 규칙: `wd_0001.jpg`처럼 일련번호 부여
-- 관련 논문/아론 조사: 카메라 캘리브레이션(Zhang's method), 렌즈 왜곡 보정 모델(`cv2.calibrateCamera`/`cv2.undistort`) 사용법 정리
-	- 중요 이슈 미리 확인: Zhang's method는 체스보드 패턴 여러 장이 필요한데, 실제 서비스에서는 사용자가 매물 사진 1장만 업로드함 → 체스보드 캘리브레이션 불가능. Week2 착수 전 "표준 사물(문틀 90cm 등) 기반 단일 이미지 왜곡 추정" 대안 방식을 문서로 정리해둘 것
-**산출물:** `dataset/raw/` (이미지), `dataset/raw/manifest.csv`(파일명, 출처, 왜곡정도 태그), `docs/research/distortion-methods.md`
-
-**AI 2**
-- ELA(Error Level Analysis) 원리 조사: JPEG 재압축 시 원본과의 픽셀 차이가 편집 영역에서 크게 나타나는 원리, 재압축 quality factor(70/90/95)별 결과 차이 비교
-- 오픈소스 구현체 조사(예: `ELA` GitHub 레퍼런스 코드) — 원리만 참고, 직접 구현
-- 테스트용 이미지 준비: 원본 vs 편집본(포토샵/GIMP로 곰팡이·벽지 손상 부위를 인위적으로 지운 버전) 최소 10쌍
-**산출물:** `docs/research/ela-methods.md`, `dataset/ela_samples/{pair_id}_original.jpg`, `dataset/ela_samples/{pair_id}_edited.jpg`
-
-**Backend**
-- DB 스키마 설계: `users`, `properties`, `analysis_results` 3개 테이블 (컬럼 상세는 Week 2에서 SQLAlchemy 모델로 구체화)
-- 이미지 저장 방식 결정: 로컬 저장 우선(`backend/uploads/`), 배포 단계에서 S3 전환
-- `docs/api-specification.md` v1 작성 (인증/매물/이미지/분석/채광/리포트 6개 기능 단위)
+무임승차가 가장 눈에 띄는 4인 팀 구조이므로, 주간 활동보고서에 각자 위 담당 업무 기준으로
+매주 기록을 남깁니다(팀 협력 10점 + 지도교수 평가 40%의 증빙).
 
 ---
 
-## 4. Week 2 (7/13~7/19) — 핵심 알고리즘 구현 착수
+## 2. 핵심 데이터/API 개요
 
-**PM**
-* 발표 스토리라인 초안(문제정의 → 기술접근 → 데모 → 성과지표) 뼈대 작성 → `docs/presentation/outline.md`
+| 목적 | API / 도구 |
+| --- | --- |
+| 건축물대장 조회 (전유면적, 층수, 사용승인일, 주용도 등) | data.go.kr `국토교통부 건축HUB 건축물대장정보 서비스` — 파이썬 `PublicDataReader` 라이브러리의 `BuildingLedger` 클래스 |
+| 실거래가 조회 | 국토교통부 실거래가 API |
+| 주소 변환 | 도로명주소 → 지번 변환 API (대장 조회는 지번 기준이라 필수 선행 단계) |
+| 광고 텍스트 분석 | 공인중개사법 제18조의2/3 명시의무 조문 기준 자체 룰 + 과장 표현 사전 |
 
-**AI 1**
-- 렌즈 왜곡 보정 1차 구현 — `ai/distortion/calibration.py`
-	- `cv2.calibrateCamera` / `cv2.undistort` 사용, 1주차 조사 결과에 따라 일반적인 스마트폰 광각 카메라 왜곡계수 프리셋으로 우선 구현 (표준 사물 기반 자동 추정은 Week3에서 처리)
-- 표준 사물 인식 모델 후보 선정
-	- 제안: YOLOv8n(`ultralytics` 패키지, `pip install ultralytics`)
-	- COCO 사전학습 모델에는 "문틀(door_frame)" 클래스가 없으므로, 문(`door`)·가구 등 기존 클래스로 대체 인식할지, 소규모 커스텀 라벨링(Roboflow 등으로 50~100장 라벨링 후 fine-tuning)할지 Week3 시작 전 결정 필요 — 이 결정을 Week2 산출물 체크 때 팀 공유
-- 왜곡 보정 전/후 비교 시각화 — `ai/distortion/visualize.py` (matplotlib으로 좌우 비교 이미지 생성)
-**Definition of Done:** 임의 이미지 10장에 대해 보정 전/후 비교 이미지가 정상 출력됨
-**산출물:** `ai/distortion/calibration.py`, `ai/distortion/visualize.py`, `docs/demo/week2/before_after_*.jpg`(10장 이상)
+**건축물대장 API 사용법 메모**
+- data.go.kr 접속 → "국토교통부 건축HUB 건축물대장정보 서비스" 검색 → 활용신청 → 인증키 발급.
+  통상 1~2시간 내 호출 가능, 일부 서비스는 1~2일 소요 → **최대한 빨리 신청**.
+- 제공 대장 유형: 기본개요, 총괄표제부, 표제부, 층별개요, 부속지번, 전유공용면적,
+  오수정화시설, 주택가격, 전유부, 지역지구구역, 소유자.
+- `BuildingLedger` 클래스에 인증키 + `ledger_type` + 시군구코드·법정동코드·번·지를 주면
+  DataFrame으로 반환. 반나절이면 작동 가능한 수준.
 
-**AI 2**
-- ELA 알고리즘 1차 구현 — `ai/ela/ela_core.py`
-	- 절차: 원본 이미지를 quality=90으로 JPEG 재압축 저장 → 원본과 재압축본을 `cv2.absdiff`로 픽셀 차이 계산 → 차이값 정규화(0~255) → `cv2.applyColorMap(..., cv2.COLORMAP_JET)`로 heatmap 변환
-- 편집 흔적 heatmap 시각화 — `ai/ela/visualize.py` (원본 위에 heatmap을 alpha blending으로 overlay)
-**Definition of Done:** Week1에서 준비한 원본/편집본 10쌍에 대해 편집 부위가 heatmap에서 시각적으로 도드라짐을 육안으로로 확인
-**산출물:** `ai/ela/ela_core.py`, `ai/ela/visualize.py`, `docs/demo/week2/heatmap_*.jpg`(10장 이상)
-
-**Backend**
-- 매물 CRUD API 구현 — `backend/app/routers/properties.py`
-	- `POST /properties`, `GET /properties`, `GET /properties/{id}`, `PATCH /properties/{id}`, `DELETE /properties/{id}` (`api-specification.md` 2-1~2-5 참고)
-	- SQLAlchemy 모델: `backend/app/models/property.py` (`property_id`, `title`, `address`, `latitude`, `longitude`, `claimed_area_m2`, `description`, `status`, `created_at`, `updated_at`)
-- 이미지 업로드 API — `backend/app/routers/images.py`
-	- `POST /properties/{property_id}/images` (multipart/form-data), 파일은 `backend/uploads/{image_id}.jpg`에 저장, DB에 `image_id`/`image_url`/`width`/`height` 기록
-	- 검증: jpg/png만 허용, 10MB 초과 시 413, 800x600 미만 시 422 (`api-specification.md` 3-1 에러 케이스 참고)
-- JWT 인증 — `backend/app/routers/auth.py`, `backend/app/services/auth_service.py`
-	- `python-jose` 또는 `pyjwt` 사용, `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh` 구현
-* Alembic 마이그레이션 초기 세팅 (`alembic init`, `alembic revision --autogenerate`, `alembic upgrade head`)
-**Definition of Done:** Swagger UI(`/docs`)에서 매물 등록→조회→수정→삭제, 이미지 업로드가 전부 200/201/204로 응답
-**산출물:** 위 라우터 파일들, Postman/curl 테스트 결과 캡처 또는 `backend/tests/test_properties.py`
+전체 API 스펙(요청/응답 JSON)은 `docs/api-specification.md` **7절**을 참고하세요.
 
 ---
 
-## 5. Week 3 (7/20~7/26) — 알고리즘 고도화
+## 3. 표현 가이드라인 (법적 리스크 대응)
 
-**PM**
-* Week2 산출물(보정 이미지, heatmap) 취합해 중간 공유자료 1페이지 작성 → `docs/presentation/midcheck-week3.md`
-* 문제정의 근거자료(Week1 통계)에 팀 자체 목표 수치(공간오차 10% 이내, 사용자 신뢰도 80% 이상) 연결해 스토리라인 보강
+특정 매물에 "허위 가능성" 등급을 붙이면 명예훼손·업무방해 소송 리스크가 생깁니다
+(상대는 면허를 가진 공인중개사이고 영업에 직접 타격을 받음 — 학부 캡스톤이 감당할 수
+없는 리스크). **"판정"이 아니라 "대조 결과 제시"** 로만 표현합니다. 우리가 판단하지
+않고 사실만 나란히 보여주고, 판단은 이용자가 하게 합니다. 상세 표는 `README.md`의
+"표현 가이드라인" 참고.
 
-**AI 1**
-- 표준 사물 인식 → 실측 치수 역산 로직 완성 (픽셀 대 실제 비율 계산)
-	- 문틀 표준 규격 가정(폭 약 90cm 또는 210cm 높이 등 실측 기준값 하나를 팀 내 통일), bbox 픽셀 너비 대비 실제 cm 비율 계산 → 이미지 전체의 픽셀-cm 스케일 팩터 도출
-- 왜곡보정 + 실면적 계산 파이프라인 통합 — `ai/distortion/pipeline.py`
-	- 순서: 이미지 입력 → `calibration.py`로 보정 → 객체 인식(bbox) → 스케일 계산 → 면적 추정
-	- 출력은 반드시 본 문서 2번 섹션의 JSON 스키마 형식으로 (`distortion_coefficient`, `detected_reference_objects`, `estimated_area_m2`, `area_diff_percent`, `exaggerated_regions`)
-- 과장 영역 하이라이트 구현: `claimed_area_m2`(사용자가 입력한 신고 면적) 대비 `estimated_area_m2` 차이가 10% 이상이면 해당 영역을 `exaggerated_regions`에 bbox로 기록
-**Definition of Done:** 파이프라인 함수 하나 호출로 이미지 경로만 넣으면 위 JSON이 그대로 나옴 (Backend에 바로 넘길 수 있는 상태)
-**산출물:** `ai/distortion/pipeline.py`, 오차율 1차 측정 결과(표), JSON 출력 샘플 3개 이상
-
-**AI 2**
-- ELA 탐지 로직 고도화 — `ai/ela/scorer.py`
-	- Heatmap 임계값을 고정값 대신 **Otsu's method**(`cv2.threshold(..., cv2.THRESH_OTSU)`)로 자동 산출
-	- `cv2.connectedComponents`로 임계값 초과 영역을 개별 영역으로 분리 → 각 영역의 bbox 추출
-- ELA 스코어 수치화(0~100): 임계값 초과 픽셀 비율 또는 heatmap 평균 강도를 0~100으로 정규화하는 공식 정의 및 `docs/research/ela-methods.md`에 공식 기록
-- 출력은 본 문서 2번 섹션 JSON 스키마로 (`edit_score`, `edited_regions[{bbox, type, confidence}]`)
-**Definition of Done:** 임의 이미지 입력 시 `edit_score` 숫자와 `edited_regions` 리스트가 정상 반환
-**산출물:** `ai/ela/scorer.py`, JSON 출력 샘플 3개 이상
-
-**Backend**
-- 분석 요청/조회 API stub 구현 — `backend/app/routers/analysis.py`
-	- `POST /images/{image_id}/analysis` → 202 Accepted, `analysis_id` 발급, DB에 `status=pending` 레코드 생성 (`api-specification.md` 4-1 참고)
-	- `GET /analysis/{analysis_id}` → polling용, 처음엔 AI 모듈이 없으므로 더미 응답고정된 샘플 JSON) 반환하도록 구현해 프론트/통합 테스트가 먼저 진행 가능하게 함
-	- AI팀 결과 스키마(본 문서 2번 섹션)를 그대로 응답 필드로 고정 — 나중에 stub만 실제 함수 호출로 교체하면 되도록 설계
-- 프론트엔드 연동 인터페이스 확정: polling 주기(예: 2초 간격) 문서화, `docs/api-specification.md`에 이미 반영된 내용 기준으로 PM과 회의
-**Definition of Done:** `POST /images/{id}/analysis` 호출 후 `GET /analysis/{id}`를 반복 호출하면 `status`가 `pending→processing→completed`로 바뀌는 흐름이 더미 데이터로라도 재현됨
-**산출물:** `analysis.py` stub, 더미 응답 JSON 샘플
-
-**Optional — GAN 탐지 (AI 1)**
-* CNN 모델 설계 착수: ResNet18(`torchvision.models.resnet18`, 마지막 FC layer만 2-class로 교체) fine-tuning 방식 제안
-- 데이터셋 계획: real(Week1 수집 데이터셋 재사용) vs AI생성(Stable Diffusion/Midjourney 등으로 생성한 실내 이미지, 각 200장 이상 목표)
-
-**Optional — 채광 시뮬레이션 (AI 2)**
-* Google Maps API 기본 연동 테스트: Geocoding API로 주소 → 위경도 변환 확인 (API 키는 Backend `.env`의 `GOOGLE_MAPS_API_KEY` 공유받아 사용)
-* 태양 위치 계산 라이브러리 조사: `pysolar` (`pysolar.solar.get_altitude`, `get_azimuth`) 사용 제안
+**크롤링 관련**: 네이버부동산·직방·다방 매물 사진의 대량 수집은 약관 위반이고 사진
+저작권은 중개사 또는 촬영자에게 있습니다. 데모는 팀원이 직접 방을 구하며 받은 사진,
+직접 촬영분, 공개 데이터셋으로 합니다. 건축물대장·실거래가는 공공데이터라 이 문제가
+없습니다.
 
 ---
 
-## 6. Week 4 (7/27~8/2) — CNN 분류모델 + 통합 준비
+## 4. 새 일정 (~8/22 1차 발표)
 
-**PM**
-* 중간 성과(왜곡보정 오차율, ELA 정확도) 취합해 발표자료 초안용 그래프 요청사항 AI팀에 전달 (어떤 그래프가 필요한지 명세)
-* Q&A 예상 질문 리스트 초안 작성 시작 → `docs/presentation/qna-draft.md`
+| 시점 | 해야 할 것 |
+| --- | --- |
+| ~7/17(금) | 건축물대장·실거래가 API 활용신청, 중심축 전환 팀 내 확정, 역할분담 확정, AI 전문가 서면멘토링 신청 |
+| ~7/24(금) | 주소 입력 → 건축물대장 전유면적·층수·사용승인일 조회 작동 (`PublicDataReader` 사용) |
+| ~7/31(금) | 수원 원룸 30건 수집(직접 촬영·본인 매물 문의 이력 기준)하여 표시값 대조, 불일치 건수 확보 |
+| ~8/7(금) | 명시의무 위반·책임회피 문구 텍스트 분석 결합, 대조 리포트 화면 완성, 마지막 활동보고서 |
+| 8/8(토) | 발표역량 강화 특강 참석 (2분 스피치 설계) |
+| ~8/16(일) 12시 | 10페이지 PPT 제출 (hongsu@ajou.ac.kr) |
+| 8/22(토) | 1차 발표 (스피치 2분 + 질의응답 5분) |
 
-**AI 1**
-- 파이프라인 정확도 개선: 목표 오차율 **10% 이내**에 근접하도록 튜닝 (표준 사물 미인식 시 대체 로직, 스케일 계산 보정)
-- 다양한 실제 이미지(최소 15~20장)로 테스트, 실패 케이스 표로 정리: `이미지 파일명 | 실패 원인(예: 문틀 미검출/원근왜곡 혼동) | 개선 방향`
-**산출물:** `docs/results/distortion-failure-cases.md`, 개선된 `pipeline.py`
+주간 활동보고서 4회(7/17, 7/24, 7/31, 8/7)를 8/22 서류의 조각으로 씁니다.
+매주 한 챕터씩 쓰면 8/16에 조립만 하면 되고, 출석 10%와 지도교수 평가 40%의
+증빙도 동시에 남습니다.
 
-**AI 2**
-- ELA 결과 JSON 스키마 최종 확정 (Backend와 필드명 재확인 — 이미 본 문서 2번 섹션과 일치하는지 크로스체크)
-- 오탐(false positive) 감소 후처리: 최소 bbox 면적 필터링(너무 작은 노이즈성 영역 제외), JPEG 압축 아티팩트와 실제 편집 흔적을 구분하는 규칙 보완
-**산출물:** 개선된 `scorer.py`, 오탐률 개선 전/후 비교표(`docs/results/ela-fp-improvement.md`)
+### 역할별 체크리스트
 
-**Backend**
-- AI 모델 inference 결과 저장 API 완성
-	- `analysis_results` 테이블에 `distortion`/`ela`/`gan_detection` 결과를 JSON 컬럼(MySQL 5.7+ `JSON` 타입) 또는 정규화 테이블로 저장하는 로직 완성
-	- `POST /images/{id}/analysis`가 stub 대신 실제 AI 함수(`ai.distortion.pipeline`, `ai.ela.scorer`)를 호출하도록 연결 (동기 함수 호출 → FastAPI `BackgroundTasks`로 비동기 처리)
-- 신뢰도 점수 산정 로직 — `backend/app/services/scoring_service.py`
-	- 입력: `area_diff_percent`(왜곡), `edit_score`(ELA), 선택적으로 `ai_generated_probability`(GAN)
-	- 출력: `trust_score`(0~100), `grade`(A~F) — 매핑 기준은 `api-specification.md` 8-1 등급표 사용 (A:90~100 ... F:0~29)
-	- GAN 탐지 필드는 없으면 스킵, 있으면 감점 반영하는 방식으로 optional 확장 가능하게 설계
-* 프론트엔드 최소 UI 뼈대: `frontend/src/pages/Upload.jsx`(업로드 폼), `frontend/src/pages/Result.jsx`(결과 페이지) — 스타일링은 이후 보완
-**Definition of Done:** 실제 이미지 업로드 → 분석 요청 → polling → `trust_score`/`grade`가 포함된 완료 응답까지 한 번에 재현됨
-**산출물:** `scoring_service.py`, 결과 저장 API 테스트 로그
+**Backend (진주영, 대표)**
+- 건축물대장 API 활용신청 및 `BuildingLedger` 연동 (주소→지번 변환 포함)
+- 실거래가 API 연동, 인근 시세 대비 가격 이상 신호 계산
+- 표시값 대조 엔진: 광고 표시값(면적/층수/사용승인일 등) vs 대장 값 비교 로직
+- `docs/api-specification.md` 7절 스키마 기준으로 라우터 구현
 
-**Optional — GAN 탐지 (AI 1)**
-* 데이터셋 라벨링 완료(real/fake 폴더 분리, `torchvision.datasets.ImageFolder` 형식)
-- 1차 학습: ResNet18 fine-tuning, 20 epoch 내외, `ai/gan_detection/train.py
-**산출물:** 1차 학습 결과(accuracy, loss curve), `ai/gan_detection/model_v1.pth`
+**AI 1 (임윤수)**
+- 이미지 합성 판별(범위 축소): "AI 생성 = 허위"가 아니라 "합성 이미지 포함 고지 여부"로
+  재정의된 출력 설계 (버추얼 스테이징은 합법적 관행이므로 허위 판정에 쓰지 않음)
+- 데이터 수집·정리: 수원 원룸 30건 수집 협조, 표시값-대장 대조에 쓸 샘플 정리
+- (참고) 왜곡보정·실면적역산 조사자료·스타터 코드는 `ai/distortion/`에 보류 상태로 보존
 
-**Optional — 채광 시뮬레이션 (AI 2)**
-* 채광 계산 로직 구현 — `ai/sunlight/calculator.py`: 위경도 + 날짜/시간 입력 → `pysolar`로 태양 고도각(altitude)/방위각(azimuth) 계산
-**산출물:** `calculator.py`, 계산 결과 샘플
+**Web/UI (조현호)**
+- 웹 서비스 골격, 대조 리포트 UI (표시값 vs 대장값을 나란히 보여주는 화면)
+- 지도 시각화: 아주대 인근 원룸 불일치 분포 표시 (전시 효과용)
 
----
-
-## 7. Week 5 (8/3~8/9) — 모델 고도화 + 백엔드-프론트 연결
-
-**PM**
-* E2E 데모 1차 성공 여부 확인 및 이슈 트래킹 (Backend와 함께 데모 시나리오 리허설 1회)
-
-**AI 1**
-- 왜곡보정 최종 검증: **20~30장** 샘플 대상 오차율 평균/표준편차 계산 (`pandas` + `matplotlib`)
-**산출물:** `docs/results/distortion-accuracy-final.md` (표+그래프)
-
-**AI 2**
-- ELA 최종 검증: 다수 샘플 대상 탐지 정확도(precision/recall) 정리
-**산출물:** `docs/results/ela-accuracy-final.md`
-
-**Backend**
-- 전체 파이프라인 E2E 연결: 업로드 → 왜곡보정 → ELA → 종합 리포트, stub 완전 제거
-- 결과 시각화 API — `GET /properties/{property_id}/report` (`api-specification.md` 6-1), 프론트에서 바로 렌더링 가능한 구조로 응답
-- 에러 핸들링: `NO_REFERENCE_OBJECT_DETECTED` 등 AI 실패 케이스를 `status: failed` + `error_detail`로 응답 (200 유지, `api-specification.md` 4-2 참고)
-- 처리 대기시간 최적화: 이미지 1장당 전체 처리 시간 측정, 필요 시 이미지 리사이즈 전처리(예: 최대 변 1600px로 축소 후 처리)로 속도 개선
-**Definition of Done:** 샘플 이미지 1장으로 업로드부터 통합 리포트 출력까지 에러 없이 1회 통과
-**산출물:** E2E 데모 스크린 녹화 또는 스크린샷 시퀀스
-
-**Optional — GAN 탐지 (AI 1)**
-* 모델 튜닝 및 성능검증: confusion matrix, accuracy/precision/recall 산출
-
-**Optional — 채광 시뮬레이션 (AI 2)**
-* 시각화 완성: 시간대별 일사각을 그래프 또는 평면도 위 화살표로 표시, `visualization_url`로 이미지 저장 후 Backend에 optional 필드로 연동 (`api-specification.md` 5-1)
+**PM / 언어분석 (길유림)**
+- 광고 텍스트 분석: 명시의무(주소 최소단위, 향 표시 등) 위반 탐지
+- 과장 표현 사전 구축("역세권", "풀옵션", "신축급", "복층 느낌" 등)
+- 공인중개사법 제18조의2/3 검토, 발표 스토리라인/PPT 작성
+- 비교표 작성: 우리 vs 한국부동산원 모니터링 vs 부동산광고시장감시센터 신고 vs
+  플랫폼 자체 클린센터 (축: 대상 유형 · 검증 항목 · 사후신고/사전탐지)
 
 ---
 
-## 8. Week 6 (8/10~8/16) — 통합 테스트 & 발표 준비
+## 5. 권장 자원
 
-**공통**
-- 실제 부동산 플랫폼 매물 사진 최소 20~30장으로 전체 파이프라인 테스트
-- 탐지 정확도/오차율 데이터 취합 → 목표치(공간오차 10% 이내) 대비 현황 정리
-- 엣지케이스 처리: 저해상도 이미지, 세로/가로 방향 오류, 지원하지 않는 형식(webp 등) 등에 대한 예외처리 확인
-
-**PM**
-* PPT 초안 작성 시작: 문제정의 → 기술접근 → 데모 → 성과지표 구조로 슬라이드 뼈대 구성
-* 팀원별 발표 파트 가배분 (Week7에 확정)
-
-**AI 1 / AI 2**
-- 발견된 오류 케이스 최종 보완
-- 최종 성능 지표를 표/그래프로 정리(발표자료용 — PM에게 이미지 파일로 전달)
-- Optional 기능(GAN탐지/채광) 완성도에 따라: 완성됐으면 통합, 미완성이면 PPT에 "향후 계획"으로 정리
-
-**Backend**
-- UI 최종 다듬기: 로딩 상태(스피너/progress bar), 결과 리포트 디자인 개선
-- 배포 환경 세팅: 간단하게는 `uvicorn` 프로세스를 서버(또는 팀원 PC)에서 안정적으로 실행, 여유 있으면 `Dockerfile` + `docker-compose.yml`(backend+MySQL)로 컨테이너화
-**산출물:** 배포된 데모 URL 또는 로컬 시연 환경(발표 노트북에 사전 세팅 완료)
+- **공인중개사/부동산광고 모니터링 실무자 자문 (최우선)**: "현장에서 실제로 문제되는
+  표시 항목이 무엇인가"는 자문 없이 못 답합니다. 한국인터넷광고재단 부동산광고시장감시센터
+  (02-6263-3712)가 실제 모니터링 주체이므로 문의 자체가 근거가 됩니다. 팀별 멘토링비
+  45만원, 시간당 15만원 x 3회로 충당 (고아라 선생님, kar86@ajou.ac.kr).
+- **AI 전문가 서면멘토링**: LG AI연구소 연구원 + 교내 AI 교수진. 이미지 판별 모듈을
+  남길 경우 검증 설계에 활용. 시일이 소요되므로 **가능한 빨리 신청**해야 8월에 도착.
+  rise.ajou.ac.kr 팀 등록 선행. 선결제 후 정산이며 산단 사업자등록번호로 현금영수증
+  발급 필수 (이지연 선생님, jy54@ajou.ac.kr).
+- **활동 지원금** 80만원(4명): 참가 팀 중 두 번째로 큼.
 
 ---
 
-## 9. Week 7 (8/17 ~ 8/22) — 최종 점검 & 발표
+## 6. 질의응답 5분 대비
 
-- **8/17~8/19**: 전체 시나리오 리허설 (Backend 서버 켜둔 상태로 실제 데모 흐름 반복 테스트)
-- **8/20**: PPT 최종본 완성, 발표 스크립트를 팀원별로 배분 (PM 주도, 각자 담당 파트 검토)
-- **8/21**: 리허설 최종 1회, Q&A 예상 질문 대비
-    - "허위매물 탐지 정확도 근거" → AI 1(오차율 수치+그래프), AI 2(ELA precision/recall) 답변 준비
-    - "실제 서비스화 가능성" → Backend가 확장성(DB 인덱싱, 비동기 처리 구조, S3 전환 계획 등) 관점에서 답변 준비
-- **8/22**: 1차 성과발표회
+스피치 2분 vs 질의응답 5분 — 질의응답이 2.5배 길고 심사위원은 서류를 이미 읽고 옵니다.
+2분에 프로젝트 소개만 하면 시간을 버리는 것이니, 예상 질문 답변을 미리 준비합니다.
+
+| 예상 질문 | 준비할 답의 방향 |
+| --- | --- |
+| 한국부동산원이 이미 모니터링하는데 뭐가 다른가 | "정부는 아파트가 팔렸는지를 봅니다. 우리는 원룸이 광고한 대로인지를 봅니다." 대상(원룸·다가구)과 항목(표시 정확성) 두 축에서 빈틈 제시. 이 질문을 모르고 가면 즉사 |
+| 사진에서 면적을 10% 오차로 잰다는 근거는 | "재지 않습니다. 건축물대장에 정답이 있습니다." 전환 자체가 답. 반드시 나오는 질문 |
+| ELA는 플랫폼 재압축되면 안 되지 않나 | 인정하고 넘길 것. "그래서 뺐습니다." 우기지 말 것 |
+| AI로 만든 사진이면 허위인가, 버추얼 스테이징은 합법인데 | "허위 판정이 아니라 합성 포함 고지 여부 확인입니다" |
+| 허위라고 표시했다가 아니면 책임은 | "판정하지 않습니다. 표시값과 장부의 불일치를 나란히 보여줄 뿐입니다" |
+| 영어영문 학생은 뭘 하나 | "광고 텍스트가 공인중개사법 명시의무 위반인지를 분석합니다." 실제 담당 축이 있어야 답이 됨 |
 
 ---
 
-## 10. Optional 트랙 요약 타임라인
+## 7. 최소 안전선
 
-| 주차     | GAN 탐지 (AI 1)                | 채광 시뮬레이션 (AI 2)                      |
-| ------ | ---------------------------- | ------------------------------------ |
-| Week 3 | CNN(ResNet18) 설계 착수, 데이터셋 계획 | Google Maps API 연동 테스트, `pysolar` 조사 |
-| Week 4 | 데이터셋 라벨링 + 1차 학습             | 채광 계산 로직 구현 (`calculator.py`)        |
-| Week 5 | 모델 튜닝 및 성능 검증                | 시각화 완성 + Backend optional 필드 연동      |
-| Week 6 | 완성도에 따라 통합 또는 "향후 계획"으로 정리   | 완성도에 따라 통합 또는 "향후 계획"으로 정리           |
+> 8/22에 "주소를 넣으면 광고 표시값과 건축물대장이 나란히 뜨고, 수원 원룸 30건 중
+> 불일치 몇 건이라는 숫자가 있다." 이것만 되면 통과 기준을 넘습니다.
+
+면적 역산과 ELA를 계속 붙들고 있으면 이 안전선을 못 넘습니다(둘 다 실데이터에서
+작동하지 않기 때문). **지금 정할 단 하나는 중심축을 사진에서 장부로 옮기는 것**이며,
+나머지는 그 다음입니다.
+
+---
+
+## 8. 10/8 최종 발표 대비 (지금 정해둘 것)
+
+최종 평가에 "기대효과 = 출품 과제의 전시효과" 30점. 전시효과 만점 설계:
+심사위원이 아주대 앞 원룸 주소를 넣으면, 광고 표시값과 건축물대장이 나란히 뜨고,
+불일치 항목에 빨간 표시가 붙는 것. 실시간 실데이터이고 심사위원 본인이 아는 동네라
+사진 분석 결과 스크린샷보다 압도적으로 강합니다.
+
+**정책 경로(가장 강함)**: 국토교통부 부동산광고시장감시센터, 한국부동산원,
+한국인터넷광고재단이 실제 수요기관. 정부 모니터링이 연립·다세대까지 확대된 상황에서
+"다음은 원룸·다가구"라는 제안은 시의성이 정확함. 날짜를 붙일 것 — 예)
+"10/8 발표 → 11월 부동산광고시장감시센터 제안 → 2027년 상반기 수원시 원룸 대상
+시범 적용 협의" 형태의 일정표가 있어야 점수가 나옵니다.
+
+창업 경로는 지불 주체가 애매하므로 과장하지 말 것. 논문 경로는 가장 약하므로
+무리해서 넣지 말 것.
+
+채광 시뮬레이션(3D 건물 데이터 확보 필요)은 10/8 확장 계획으로 배치합니다.
+
+---
+
+## 9. 보류된 v1 계획 (참고용)
+
+아래는 사진 분석 중심이었던 원래 Week 1~7 계획의 요약입니다. 폐기가 아니라 보류이며,
+관련 코드/조사자료는 각 폴더에 남아 있습니다.
+
+| 항목 | 원래 계획 | 보류 사유 | 코드/자료 위치 |
+| --- | --- | --- | --- |
+| 광각 왜곡 보정 + 실면적 역산 | OpenCV 캘리브레이션, 문틀 기준 pixels-per-metric | EXIF 손실, 기준 사물 규격 불안정, 대장에 오차 0% 정답 존재 | `ai/distortion/` |
+| ELA 편집 흔적 탐지 | JPEG 재압축 기반 픽셀 차이 heatmap | 플랫폼 재압축 시 신호 소실, 최신 편집기법 대비 낡은 기법 | `ai/ela/` |
+| 채광 시뮬레이션 | Google Maps API 기반 일사 시뮬레이션 | 3D 건물 차폐 데이터 부재, 4주 반에 무리 | 10/8 확장 계획으로 이관 |
+| CNN AI생성 이미지 탐지 | 실사/AI생성 이진분류 | "AI생성=허위" 등식 오류 | `ai/gan_detection/` — "합성 포함 고지"로 재정의해 유지 |
+
+Week별 세부 작업/Definition of Done/JSON 스키마 등 원래 버전 전문은 git 이력의
+v1(`docs/team-weekly-plan.md`, 2026-07-10 커밋)에서 확인할 수 있습니다.
 
 ---
 
 ## 변경 이력
 
-| 버전  | 날짜         | 내용                                               |
-| --- | ---------- | ------------------------------------------------ |
-| v1  | 2026-07-10 | 최초 작성 (원본 7주 계획을 역할별 구체 작업/산출물/JSON 스키마 단위로 상세화) |
-
+| 버전 | 날짜 | 내용 |
+| --- | --- | --- |
+| v1 | 2026-07-10 | 최초 작성 (원본 7주 계획을 역할별 구체 작업/산출물/JSON 스키마 단위로 상세화) |
+| v2 | 2026-07-12 | 지도교수 1차 피드백 반영. 중심축을 사진 분석 → 건축물대장·실거래가·텍스트 대조로 전환, 팀 역할 재배정, 일정 재수립, 법적 리스크 표현 가이드라인 추가 |
