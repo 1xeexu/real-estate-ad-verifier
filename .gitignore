@@ -1,1 +1,8 @@
-dataset/
+# === 환경변수 ===
+.env
+
+# === Python ===
+__pycache__/
+
+# === Node / React ===
+node_modules/
