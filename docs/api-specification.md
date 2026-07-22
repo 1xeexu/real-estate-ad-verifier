@@ -88,6 +88,7 @@
     "bjdong_code": "10300",
     "bun": "0005",
     "ji": "0000",
+    "plat_gb_cd": "0",
     "latitude": 37.2820,
     "longitude": 127.0438
   }
@@ -108,7 +109,7 @@
 
 ### 2-1. 건축물대장 조회
 
-`GET /ledger?sigungu_code=41117&bjdong_code=10300&bun=0005&ji=0000`
+`GET /ledger?sigungu_code=41117&bjdong_code=10300&bun=0005&ji=0000&plat_gb_cd=0`
 
 내부적으로 `PublicDataReader`의 `BuildingLedger` 클래스를 사용해 4개 대장 유형을 조회한 뒤 필요한 필드만 추려 반환합니다.
 
@@ -120,6 +121,7 @@
 | bjdong_code | string | O | 법정동코드 5자리 | 
 | bun | string | O | 번 4자리 |
 | ji | string | O | 지 4자리 |
+| plat_gb_cd | string | X | 대지/산 구분 (0: 대지(일반), 1: 산) |
 | dong_ho | string | X | 동/호 (전유부 특정용) |
 
 **Response 200 OK**
@@ -349,7 +351,7 @@
         "ledger_value": 22.40,
         "unit": "m2",
         "ledger_field": "전유공용면적 · 전유면적",
-        "match": false,
+        "match_status": "mismatch",
         "difference": 5.70,
         "difference_percent": 25.4
       },
@@ -359,7 +361,7 @@
         "advertised_value": "2층",
         "ledger_value": "지하1층",
         "ledger_field": "층별개요 · 층구분",
-        "match": false,
+        "match_status": "mismatch",
         "difference": null
       },
       {
@@ -368,7 +370,7 @@
         "advertised_value": "신축",
         "ledger_value": "2011-03-15",
         "ledger_field": "표제부 · 사용승인일",
-        "match": false,
+        "match_status": "mismatch",
         "note": "사용승인일로부터 15년 경과 (기준: 5년 이내를 신축으로 간주)"
       },
       {
@@ -377,7 +379,7 @@
         "advertised_value": "원룸",
         "ledger_value": "단독주택-다가구주택",
         "ledger_field": "표제부 · 주용도",
-        "match": true,
+        "match_status": "match",
         "note": "다가구주택 내 원룸은 통상적 표기로 일치 처리"
       }
     ],
@@ -530,9 +532,9 @@
 
 |field|label|광고 측 출처|대장 측 출처|대조 규칙|
 |--|--|--|--|--|
-|`exclusive_area_m2`|전용면적|광고 표시 면적 (평 → ㎡ 정규화)|전유공용면적·전유면적|차이 ±0.5㎡ 이내면 `match: true`|
+|`exclusive_area_m2`|전용면적|광고 표시 면적 (평 → ㎡ 정규화)|전유공용면적·전유면적|차이 ±0.5㎡ 이내면 `match_status: match`|
 |`floor`|층수|광고 표시 층수|층별개요·층구분|문자열 정규화 후 1:1 매칭 구조 비교|
-|`approval_date`|사용승인일|광고 텍스트 내"신축", "준신축" 등 표기|표제부·사용승인일|광고에 "신축" 표기 시 실제 연식이 5년 이내인 경우에만 `match: true`|
+|`approval_date`|사용승인일|광고 텍스트 내"신축", "준신축" 등 표기|표제부·사용승인일|광고에 "신축" 표기 시 실제 연식이 5년 이내인 경우에만 `match_status: match`|
 |`main_purpose`|주용도|광고 표시 매물 유형(원룸, 고시원 등)|표제부·주용도|매핑 테이블 기반 비교(원룸 ↔ 다가구주택/단독주택 구조는 정상 일치 처리)|
 
 ---
@@ -571,3 +573,4 @@
 | --- | ---------- | ----------------------------------------------- |
 | v1  | 2026-07-09 | 최초 작성 (Week 1~5 로드맵 기준 매물/이미지/분석/리포트/채광 API 설계) |
 | v2 | 2026-07-20 | 전면 재작성 (중심축을 광고 표시값 ↔ 공적 장부 대조로 전환, 주소·대장·대조·통계 API 신설) |
+| v2.1 | 2026-07-22 | comparisons 필드 타입 정비 (값 문자열화, match → match_status), plat_gb_cd(대지/산 구분) 추가 |
