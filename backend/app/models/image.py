@@ -1,14 +1,18 @@
 # backend/app/models/image.py
 
+import uuid
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 
+def generate_image_id():
+    return f"img_{uuid.uuid4().hex[:8]}"
+
 class Image(Base):
 	__tablename__ = "images"
 	
-	image_id = Column(Integer, primary_key = True, index = True)
-	listing_id = Column(Integer, ForeignKey("listings.listing_id"))
+	image_id = Column(String(40), primary_key = True, default = generate_image_id)
+	listing_id = Column(String(40), ForeignKey("listings.listing_id"))
 	image_url = Column(String(500))
 	width = Column(Integer)
 	height = Column(Integer)

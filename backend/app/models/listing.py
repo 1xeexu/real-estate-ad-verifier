@@ -1,13 +1,17 @@
-# backend/app/models/lising.py
+# backend/app/models/listing.py
 
+import uuid
 from sqlalchemy import Column, Integer, String, Float, DateTime, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 
+def generate_listing_id():
+    return f"lst_{uuid.uuid4().hex[:8]}"
+
 class Listing(Base):
     __tablename__ = "listings"
 	
-    listing_id         = Column(Integer, primary_key = True, index = True)
+    listing_id         = Column(String(40), primary_key = True, default = generate_listing_id)
     address_road       = Column(String(300), nullable = False)   # 도로명 주소
     advertised_area_m2 = Column(Float)                           # 광고 표시 면적(㎡)
     advertised_floor   = Column(Integer)                         # 광고 표시 층
