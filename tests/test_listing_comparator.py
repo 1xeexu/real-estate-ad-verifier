@@ -51,8 +51,26 @@ class ListingComparatorTest(unittest.TestCase):
 
         comparison = result["comparisons"][0]
 
-        self.assertEqual(comparison["status"], "mismatch")
-        self.assertEqual(comparison["difference"], 2.5)
+        self.assertEqual(
+            comparison["match_status"],
+            "mismatch",
+        )
+        self.assertEqual(
+            comparison["difference"],
+            2.5,
+        )
+        self.assertEqual(
+            comparison["advertised_value"],
+            "84.5㎡",
+        )
+        self.assertEqual(
+            comparison["ledger_value"],
+            82.0,
+        )
+
+        self.assertNotIn("advertised", comparison)
+        self.assertNotIn("official", comparison)
+        self.assertNotIn("status", comparison)
 
     def test_floor_mismatch(self) -> None:
         advertised = {
@@ -70,7 +88,7 @@ class ListingComparatorTest(unittest.TestCase):
 
         self.assertEqual(result["overall_status"], "mismatch")
         self.assertEqual(
-            result["comparisons"][0]["status"],
+            result["comparisons"][0]["match_status"],
             "mismatch",
         )
 
@@ -86,8 +104,18 @@ class ListingComparatorTest(unittest.TestCase):
             ledger,
         )
 
-        self.assertEqual(result["overall_status"], "unknown")
-        self.assertEqual(result["summary"]["unknown_count"], 1)
+        self.assertEqual(
+            result["overall_status"],
+            "unverifiable",
+        )
+        self.assertEqual(
+            result["summary"]["unverifiable_count"],
+            1,
+        )
+        self.assertEqual(
+            result["comparisons"][0]["match_status"],
+            "unverifiable",
+        )
 
     def test_basement_floor(self) -> None:
         advertised = {

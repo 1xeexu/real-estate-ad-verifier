@@ -145,23 +145,23 @@ def _normalize_date(value: Any) -> str | None:
     return None
 
 
-def _unknown_result(
+def _unverifiable_result(
     field: str,
     advertised_value: Any,
     official_value: Any,
     *,
     reason: str,
 ) -> dict[str, Any]:
-    """비교할 수 없는 항목의 결과를 만든다."""
+    """검증할 수 없는 항목의 결과를 만든다."""
 
     return {
         "field": field,
         "label": FIELD_LABELS.get(field, field),
-        "advertised": advertised_value,
-        "official": official_value,
+        "advertised_value": advertised_value,
+        "ledger_value": official_value,
         "normalized_advertised": None,
         "normalized_official": None,
-        "status": "unknown",
+        "match_status": "unverifiable",
         "difference": None,
         "message": reason,
     }
@@ -180,7 +180,7 @@ def _compare_number(
     official = _normalize_number(official_value)
 
     if advertised is None or official is None:
-        return _unknown_result(
+        return _unverifiable_result(
             field,
             advertised_value,
             official_value,
@@ -193,11 +193,11 @@ def _compare_number(
     return {
         "field": field,
         "label": FIELD_LABELS.get(field, field),
-        "advertised": advertised_value,
-        "official": official_value,
+        "advertised_value": advertised_value,
+        "ledger_value": official_value,
         "normalized_advertised": advertised,
         "normalized_official": official,
-        "status": "match" if matched else "mismatch",
+        "match_status": "match" if matched else "mismatch",
         "difference": round(difference, 3),
         "message": (
             f"차이가 허용 오차 {tolerance} 이내입니다."
@@ -218,7 +218,7 @@ def _compare_floor(
     official = _normalize_floor(official_value)
 
     if advertised is None or official is None:
-        return _unknown_result(
+        return _unverifiable_result(
             field,
             advertised_value,
             official_value,
@@ -230,11 +230,11 @@ def _compare_floor(
     return {
         "field": field,
         "label": FIELD_LABELS.get(field, field),
-        "advertised": advertised_value,
-        "official": official_value,
+        "advertised_value": advertised_value,
+        "ledger_value": official_value,
         "normalized_advertised": advertised,
         "normalized_official": official,
-        "status": "match" if matched else "mismatch",
+        "match_status": "match" if matched else "mismatch",
         "difference": abs(advertised - official),
         "message": (
             "층 정보가 일치합니다."
@@ -255,7 +255,7 @@ def _compare_date(
     official = _normalize_date(official_value)
 
     if advertised is None or official is None:
-        return _unknown_result(
+        return _unverifiable_result(
             field,
             advertised_value,
             official_value,
@@ -267,11 +267,11 @@ def _compare_date(
     return {
         "field": field,
         "label": FIELD_LABELS.get(field, field),
-        "advertised": advertised_value,
-        "official": official_value,
+        "advertised_value": advertised_value,
+        "ledger_value": official_value,
         "normalized_advertised": advertised,
         "normalized_official": official,
-        "status": "match" if matched else "mismatch",
+        "match_status": "match" if matched else "mismatch",
         "difference": None,
         "message": (
             "날짜가 일치합니다."
@@ -292,7 +292,7 @@ def _compare_text(
     official = _normalize_text(official_value)
 
     if advertised is None or official is None:
-        return _unknown_result(
+        return _unverifiable_result(
             field,
             advertised_value,
             official_value,
@@ -304,11 +304,11 @@ def _compare_text(
     return {
         "field": field,
         "label": FIELD_LABELS.get(field, field),
-        "advertised": advertised_value,
-        "official": official_value,
+        "advertised_value": advertised_value,
+        "ledger_value": official_value,
         "normalized_advertised": advertised,
         "normalized_official": official,
-        "status": "match" if matched else "mismatch",
+        "match_status": "match" if matched else "mismatch",
         "difference": None,
         "message": (
             "문자열 값이 일치합니다."
@@ -396,26 +396,26 @@ def compare_listing_with_ledger(
         comparisons.append(result)
 
     match_count = sum(
-        result["status"] == "match"
+        result["match_status"] == "match"
         for result in comparisons
     )
     mismatch_count = sum(
-        result["status"] == "mismatch"
+        result["match_status"] == "mismatch"
         for result in comparisons
     )
-    unknown_count = sum(
-        result["status"] == "unknown"
+    unverifiable_count = sum(
+        result["match_status"] == "unverifiable"
         for result in comparisons
     )
 
     if mismatch_count > 0:
         overall_status = "mismatch"
-    elif match_count > 0 and unknown_count == 0:
+    elif match_count > 0 and unverifiable_count == 0:
         overall_status = "match"
-    elif match_count > 0 and unknown_count > 0:
+    elif match_count > 0 and unverifiable_count > 0:
         overall_status = "partial"
     else:
-        overall_status = "unknown"
+        overall_status = "unverifiable"
 
     return {
         "overall_status": overall_status,
@@ -423,7 +423,7 @@ def compare_listing_with_ledger(
             "total_compared_fields": len(comparisons),
             "match_count": match_count,
             "mismatch_count": mismatch_count,
-            "unknown_count": unknown_count,
+            "unverifiable_count": unverifiable_count,
         },
         "comparisons": comparisons,
         "warning": (

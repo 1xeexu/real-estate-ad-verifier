@@ -112,12 +112,23 @@ class ListingPipelineTest(unittest.TestCase):
             2,
         )
         self.assertEqual(
-            result["summary"]["unknown_count"],
+            result["summary"]["unverifiable_count"],
             1,
         )
         self.assertIn(
             "floor",
-            result["unknown_fields"],
+            result["unverifiable_fields"],
+        )
+
+        floor_comparison = next(
+            comparison
+            for comparison in result["comparisons"]
+            if comparison["field"] == "floor"
+        )
+
+        self.assertEqual(
+            floor_comparison["match_status"],
+            "unverifiable",
         )
 
     def test_verify_custom_area_tolerance(self) -> None:

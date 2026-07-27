@@ -8,14 +8,14 @@ from .listing_extractor import extract_listing_fields
 
 def _collect_fields_by_status(
     comparisons: list[dict[str, Any]],
-    status: str,
+    match_status: str,
 ) -> list[str]:
-    """특정 상태에 해당하는 필드 이름을 모은다."""
+    """특정 비교 상태에 해당하는 필드 이름을 모은다."""
 
     return [
         comparison["field"]
         for comparison in comparisons
-        if comparison["status"] == status
+        if comparison["match_status"] == match_status
     ]
 
 
@@ -23,11 +23,15 @@ def _build_summary_message(
     overall_status: str,
     match_count: int,
     mismatch_count: int,
-    unknown_count: int,
+    unverifiable_count: int,
 ) -> str:
     """비교 결과를 사용자용 한 문장으로 만든다."""
 
-    total_count = match_count + mismatch_count + unknown_count
+    total_count = (
+        match_count
+        + mismatch_count
+        + unverifiable_count
+    )
 
     if total_count == 0:
         return "비교할 수 있는 광고 정보가 없습니다."
@@ -38,6 +42,13 @@ def _build_summary_message(
         )
 
     if overall_status == "mismatch":
+        if unverifiable_count > 0:
+            return (
+                f"비교한 {total_count}개 항목 중 "
+                f"{mismatch_count}개가 일치하지 않고, "
+                f"{unverifiable_count}개는 확인할 수 없습니다."
+            )
+
         return (
             f"비교한 {total_count}개 항목 중 "
             f"{mismatch_count}개가 일치하지 않습니다."
@@ -46,14 +57,17 @@ def _build_summary_message(
     if overall_status == "partial":
         return (
             f"비교한 {total_count}개 항목 중 "
-            f"{match_count}개가 일치하고 "
-            f"{unknown_count}개는 확인할 수 없습니다."
+            f"{match_count}개가 일치하고, "
+            f"{unverifiable_count}개는 확인할 수 없습니다."
         )
 
-    return (
-        f"비교한 {total_count}개 항목을 "
-        "확인할 수 없습니다."
-    )
+    if overall_status == "unverifiable":
+        return (
+            f"비교한 {total_count}개 항목을 "
+            "확인할 수 없습니다."
+        )
+
+    return "비교 결과의 상태를 확인할 수 없습니다."
 
 
 def verify_listing(
@@ -78,11 +92,20 @@ def verify_listing(
             비교할 건축물대장 데이터.
 
         area_tolerance_m2:
-            면적 비교 시 허용할 오차 범위. 기본값은 0.5㎡.
+            면적 비교 시 허용할 오차 범위.
+            기본값은 0.5㎡.
 
     Returns:
         추출된 광고 정보와 항목별 비교 결과.
+
+    Raises:
+        TypeError:
+            ad_text가 문자열이 아니거나
+            ledger_data가 dict가 아닌 경우.
     """
+
+    if not isinstance(ad_text, str):
+        raise TypeError("ad_text는 str이어야 합니다.")
 
     if not isinstance(ledger_data, dict):
         raise TypeError("ledger_data는 dict이어야 합니다.")
@@ -104,16 +127,16 @@ def verify_listing(
         "mismatch",
     )
 
-    unknown_fields = _collect_fields_by_status(
+    unverifiable_fields = _collect_fields_by_status(
         comparisons,
-        "unknown",
+        "unverifiable",
     )
 
     summary_message = _build_summary_message(
         overall_status=overall_status,
         match_count=summary["match_count"],
         mismatch_count=summary["mismatch_count"],
-        unknown_count=summary["unknown_count"],
+        unverifiable_count=summary["unverifiable_count"],
     )
 
     return {
@@ -122,7 +145,7 @@ def verify_listing(
         "extracted_advertised_data": advertised_data,
         "summary": summary,
         "mismatched_fields": mismatched_fields,
-        "unknown_fields": unknown_fields,
+        "unverifiable_fields": unverifiable_fields,
         "comparisons": comparisons,
         "warning": comparison_result["warning"],
     }
