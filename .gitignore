@@ -22,10 +22,13 @@ frontend/.vite/
 
 # === 업로드 / 데이터셋 ===
 backend/uploads/
-dataset/listings/
+dataset/
 *.jpg
 *.jpeg
 *.png
+
+# === 분석 결과 ===
+ai/**/results/
 
 # === IDE / OS ===
 .vscode/
