@@ -1,4 +1,4 @@
-# app/routers/stats.py
+# backend/app/routers/stats.py
 
 from fastapi import APIRouter
 from app.core.response import ok
