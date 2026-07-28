@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from comparison import verify_listing
+from app.services.comparison import verify_listing
 
 
 class ListingPipelineTest(unittest.TestCase):
