@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
@@ -29,6 +30,17 @@ ENDPOINTS = {
 PAGE_SIZE = 100
 TIMEOUT_SECONDS = 30
 
+MAX_RETRIES = 4
+RETRY_BASE_SECONDS = 1.0
+PAGE_DELAY_SECONDS = 0.2
+
+RETRYABLE_STATUS_CODES = {
+    429,
+    500,
+    502,
+    503,
+    504,
+}
 
 class LedgerServiceError(RuntimeError):
     """건축물대장 서비스 공통 오류."""
@@ -93,6 +105,12 @@ def _request_all(
     endpoint: str,
     common_params: dict[str, str],
 ) -> list[dict]:
+    """
+    하나의 건축물대장 API를 모든 페이지에 걸쳐 조회한다.
+
+    429, 500, 502, 503, 504 오류는 일시적인 외부 API
+    문제일 수 있으므로 지수 백오프로 재시도한다.
+    """
     service_key = _get_service_key()
 
     all_items: list[dict] = []
@@ -107,43 +125,97 @@ def _request_all(
             **common_params,
         }
 
-        try:
-            response = requests.get(
-                f"{BASE_URL}/{endpoint}",
-                params=params,
-                timeout=TIMEOUT_SECONDS,
-            )
-        except requests.RequestException as exc:
-            # 예외 문자열에는 인증키가 포함될 수 있으므로
-            # exc 자체를 메시지에 포함하지 않는다.
+        response: requests.Response | None = None
+
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                response = requests.get(
+                    f"{BASE_URL}/{endpoint}",
+                    params=params,
+                    timeout=TIMEOUT_SECONDS,
+                )
+
+            except requests.RequestException as exc:
+                if attempt >= MAX_RETRIES:
+                    raise LedgerExternalApiError(
+                        "건축물대장 API 통신에 실패했습니다. "
+                        f"endpoint={endpoint}, "
+                        f"page={page_no}, "
+                        f"error={type(exc).__name__}"
+                    ) from exc
+
+                wait_seconds = (
+                    RETRY_BASE_SECONDS
+                    * (2 ** (attempt - 1))
+                )
+                time.sleep(wait_seconds)
+                continue
+
+            if response.status_code == 200:
+                break
+
+            if (
+                response.status_code
+                in RETRYABLE_STATUS_CODES
+                and attempt < MAX_RETRIES
+            ):
+                wait_seconds = (
+                    RETRY_BASE_SECONDS
+                    * (2 ** (attempt - 1))
+                )
+                time.sleep(wait_seconds)
+                continue
+
+            # response.url이나 예외 객체 자체는 API 키를
+            # 포함할 수 있으므로 출력하지 않는다.
             raise LedgerExternalApiError(
-                "건축물대장 API 통신에 실패했습니다. "
-                f"오류 유형: {type(exc).__name__}"
-            ) from exc
+                "건축물대장 API가 오류를 반환했습니다. "
+                f"endpoint={endpoint}, "
+                f"page={page_no}, "
+                f"HTTP {response.status_code}"
+            )
+
+        if response is None:
+            raise LedgerExternalApiError(
+                "건축물대장 API 응답을 받지 못했습니다. "
+                f"endpoint={endpoint}, "
+                f"page={page_no}"
+            )
 
         if response.status_code != 200:
             raise LedgerExternalApiError(
-                "건축물대장 API가 오류를 반환했습니다. "
+                "건축물대장 API 재시도가 모두 실패했습니다. "
+                f"endpoint={endpoint}, "
+                f"page={page_no}, "
                 f"HTTP {response.status_code}"
             )
 
         try:
             payload = response.json()
-        except requests.JSONDecodeError as exc:
+        except (requests.JSONDecodeError, ValueError) as exc:
             raise LedgerExternalApiError(
-                "건축물대장 API 응답이 JSON이 아닙니다."
+                "건축물대장 API 응답이 JSON이 아닙니다. "
+                f"endpoint={endpoint}, "
+                f"page={page_no}"
             ) from exc
 
         items, total_count = _extract_items(payload)
         all_items.extend(items)
 
-        if not items or len(all_items) >= total_count:
+        if (
+            total_count == 0
+            or not items
+            or len(all_items) >= total_count
+        ):
             break
 
         page_no += 1
 
-    return all_items
+        # 공공 API에 연속 요청을 너무 빠르게 보내지 않도록
+        # 페이지 사이에 잠깐 대기한다.
+        time.sleep(PAGE_DELAY_SECONDS)
 
+    return all_items
 
 def _normalize_dong(value: object) -> str:
     text = str(value or "").strip()
@@ -413,7 +485,7 @@ def get_ledger_data(
     ji: str,
     plat_gb_cd: str = "0",
     dong_ho: str | None = None,
-) -> dict:
+    ) -> dict:
     common_params = {
         "sigunguCd": sigungu_code.zfill(5),
         "bjdongCd": bjdong_code.zfill(5),
@@ -438,14 +510,20 @@ def get_ledger_data(
         ENDPOINTS["floor"],
         common_params,
     )
-    unit_rows = _request_all(
-        ENDPOINTS["unit"],
-        common_params,
-    )
-    area_rows = _request_all(
-        ENDPOINTS["area"],
-        common_params,
-    )
+
+    # 동·호가 입력된 경우에만 대용량 호실 데이터를 조회한다.
+    if dong_ho:
+        unit_rows = _request_all(
+            ENDPOINTS["unit"],
+            common_params,
+        )
+        area_rows = _request_all(
+            ENDPOINTS["area"],
+            common_params,
+        )
+    else:
+        unit_rows = []
+        area_rows = []
 
     warnings: list[dict] = []
 
@@ -486,16 +564,16 @@ def get_ledger_data(
             ),
         }
 
-    exclusive_areas, unit_warnings = (
-        _build_exclusive_areas(
-            area_rows,
-            unit_rows,
-            target_dong,
-            target_ho,
-        )
+    exclusive_areas, unit_warnings = _build_exclusive_areas(
+        area_rows,
+        unit_rows,
+        target_dong,
+        target_ho,
     )
     warnings.extend(unit_warnings)
 
+    # 첫 표제부는 주소와 건물명 등 공통 정보 추출에 사용한다.
+    # 이 코드는 조건문 바깥에 있어야 한다.
     first_title = title_rows[0]
 
     return {
