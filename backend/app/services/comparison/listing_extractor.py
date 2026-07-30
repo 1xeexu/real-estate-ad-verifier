@@ -7,6 +7,13 @@ from typing import Any
 
 AREA_UNIT_PATTERN = r"(?:㎡|m²|m2|제곱미터)"
 
+PYEONG_UNIT_PATTERN = (
+    r"(?:평|坪)"
+    r"(?=$|[\s,./()\-]|(?:의|인|짜리|대|형))"
+)
+
+PYEONG_TO_M2 = 3.3058
+
 FLOOR_TOKEN_PATTERN = (
     r"(?:지하\s*\d+|지상\s*\d+|b\s*\d+|-?\d+)"
 )
@@ -34,29 +41,63 @@ def _extract_area(
     """
     면적 표현에서 숫자를 추출한다.
 
+    제곱미터 표현을 우선하고, 없을 때 평 단위를
+    제곱미터로 변환한다.
+
     예:
         전용 84.5㎡
         전용면적: 59.8m2
         공급 면적 110.2제곱미터
+        전용 8.5평
+        공급면적 25坪
     """
 
-    pattern = re.compile(
+    square_meter_pattern = re.compile(
         rf"(?:{label_pattern})"
         rf"\s*[:：]?\s*"
-        rf"(\d+(?:\.\d+)?)"
+        rf"(?P<value>\d+(?:\.\d+)?)"
         rf"\s*{AREA_UNIT_PATTERN}",
         re.IGNORECASE,
     )
 
-    match = pattern.search(text)
+    square_meter_match = square_meter_pattern.search(
+        text
+    )
 
-    if match is None:
+    # 광고에 ㎡와 평이 함께 적혀 있다면
+    # 직접 기재된 ㎡ 값을 우선한다.
+    if square_meter_match is not None:
+        try:
+            return float(
+                square_meter_match.group("value")
+            )
+        except ValueError:
+            return None
+
+    pyeong_pattern = re.compile(
+        rf"(?:{label_pattern})"
+        rf"\s*[:：]?\s*"
+        rf"(?P<value>\d+(?:\.\d+)?)"
+        rf"\s*{PYEONG_UNIT_PATTERN}",
+        re.IGNORECASE,
+    )
+
+    pyeong_match = pyeong_pattern.search(text)
+
+    if pyeong_match is None:
         return None
 
     try:
-        return float(match.group(1))
+        pyeong_value = float(
+            pyeong_match.group("value")
+        )
     except ValueError:
         return None
+
+    return round(
+        pyeong_value * PYEONG_TO_M2,
+        4,
+    )
 
 
 def _parse_floor_token(value: str) -> int | None:
@@ -306,7 +347,15 @@ def extract_listing_fields(
 
     exclusive_area = _extract_area(
         normalized_text,
-        r"(?:전용\s*면적|전용)",
+        (
+            r"(?:"
+            r"전용\s*면적|"
+            r"전용|"
+            r"실\s*사용\s*면적|"
+            r"실\s*면적|"
+            r"실\s*평수"
+            r")"
+        ),
     )
 
     if exclusive_area is not None:
