@@ -15,7 +15,7 @@
 
 ## 전체 정확도
 
-**136 / 136 건 정답 (100.0%)**
+**204 / 204 건 정답 (100.0%)**
 
 ## 케이스 유형별 정확도
 
@@ -23,6 +23,8 @@
 | --- | --- | --- | --- |
 | genuine | 34 | 34 | 100.0% |
 | area_inflation | 34 | 34 | 100.0% |
+| area_boundary_under_tolerance | 34 | 34 | 100.0% |
+| area_boundary_over_tolerance | 34 | 34 | 100.0% |
 | floor_mismatch | 34 | 34 | 100.0% |
 | approval_date_exaggeration | 34 | 34 | 100.0% |
 

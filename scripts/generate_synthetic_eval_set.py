@@ -134,6 +134,38 @@ def make_area_inflation_case(ledger: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def make_area_boundary_under_case(ledger: dict[str, Any]) -> dict[str, Any] | None:
+    """허용오차(0.5㎡) 바로 안쪽 — 반올림/측정 오차 수준. match로 나와야 정상."""
+    if "exclusive_area_m2" not in ledger:
+        return None
+    delta = random.uniform(0.1, 0.4)  # 0.5 미만으로만
+    advertised = dict(ledger)
+    advertised["exclusive_area_m2"] = round(ledger["exclusive_area_m2"] + delta, 2)
+    return {
+        "case_type": "area_boundary_under_tolerance",
+        "advertised_data": advertised,
+        "expected_overall_status": "match",
+        "expected_mismatch_fields": [],
+        "injected_note": f"허용오차(0.5㎡) 이내 미세 차이 (+{round(delta, 2)}㎡) - match여야 함",
+    }
+
+
+def make_area_boundary_over_case(ledger: dict[str, Any]) -> dict[str, Any] | None:
+    """허용오차(0.5㎡) 바로 바깥 — 근소하지만 실제 불일치. mismatch로 나와야 정상."""
+    if "exclusive_area_m2" not in ledger:
+        return None
+    delta = random.uniform(0.55, 0.9)  # 0.5 초과로만
+    advertised = dict(ledger)
+    advertised["exclusive_area_m2"] = round(ledger["exclusive_area_m2"] + delta, 2)
+    return {
+        "case_type": "area_boundary_over_tolerance",
+        "advertised_data": advertised,
+        "expected_overall_status": "mismatch",
+        "expected_mismatch_fields": ["exclusive_area_m2"],
+        "injected_note": f"허용오차(0.5㎡) 근소 초과 (+{round(delta, 2)}㎡) - mismatch여야 함",
+    }
+
+
 def make_floor_mismatch_case(ledger: dict[str, Any]) -> dict[str, Any] | None:
     """층수 오기재 (반지하를 지상층으로 표기하는 등 실제 적발 유형)."""
     if "floor" not in ledger:
@@ -180,6 +212,8 @@ def build_cases(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         generators = [
             make_genuine_case,
             make_area_inflation_case,
+            make_area_boundary_under_case,
+            make_area_boundary_over_case,
             make_floor_mismatch_case,
             make_approval_date_case,
         ]
