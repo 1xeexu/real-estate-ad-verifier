@@ -1,6 +1,8 @@
 # backend/app/services/comparison_service.py
 
-from app.services.comparison import verify_listing
+from app.services.comparison import compare_listing_with_ledger   # 대조만 (verify_listing 아님)
+from app.services.llm_extractor import extract_with_llm            # LLM 추출
+from app.services.comparison import extract_listing_fields 
 
 # 명세서 4-2 기준 항목별 메타데이터
 FIELD_META = {
@@ -66,19 +68,33 @@ def to_spec_comparison(engine_item: dict) -> dict:
         "note": engine_item.get("message")
     }
     
-def run_comparison(ad_text: str, ledger_data: dict, dong_ho: str | None = None) -> dict:
+def run_comparison(ad_text: str, ledger_data: dict, dong_ho: str | None = None,
+                   use_llm: bool = True) -> dict:
     """
-    전체 파이프라인: 대장 변환 → 엔진 호출 → 명세서 형식 변환
+    광고 문구 → LLM 또는 규칙 추출 → 대장 대조 → 명세서 형식 변환
     """
+    # 1. 광고 문구에서 항목 추출
+    if use_llm:
+        advertised = extract_with_llm(ad_text)
+        if not advertised:  # LLM 실패 → 규칙 기반 폴백
+            advertised = extract_listing_fields(ad_text)
+    else:
+        advertised = extract_listing_fields(ad_text)
+        
+    # 2. 대장 평탄화
     flat_ledger = flatten_ledger(ledger_data, dong_ho)
-    engine_result = verify_listing(ad_text, flat_ledger)
     
-    comparisons = [to_spec_comparison(item) for item in engine_result["comparisons"]]
-    summary = engine_result["summary"]
+    # 3. 대조
+    comparison_result = compare_listing_with_ledger(advertised, flat_ledger)
     
+    # 4. 명세서 형식 변환
+    comparisons = [to_spec_comparison(c) for c in comparison_result["comparisons"]]
+    summary = comparison_result["summary"]
+
     return {
         "comparisons": comparisons,
         "matched_count": summary["match_count"],
         "mismatch_count": summary["mismatch_count"],
         "unverifiable_count": summary["unverifiable_count"],
+        "extraction_method": "llm" if use_llm and advertised else "rule",  # 어느 방식인지 기록
     }
