@@ -3,4 +3,4 @@ uvicorn[standard]
 sqlalchemy
 pymysql
 python-dotenv
-openai
+google-genai
