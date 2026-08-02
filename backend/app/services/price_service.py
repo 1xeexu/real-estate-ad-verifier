@@ -13,8 +13,10 @@ API 계약: docs/api-specification.md 4-2 `price_comparison`,
   - 연립다세대 전월세:  https://www.data.go.kr/data/15126473/openapi.do
 
 의존성: pip install PublicDataReader pandas
-환경변수: MOLIT_API_SERVICE_KEY (data.go.kr에서 발급받은 서비스 키. 세 API 모두
-          같은 계정으로 신청했다면 인증키도 동일함 — 하나만 있으면 됨)
+환경변수: REAL_TRANSACTION_PRICE_API_KEY (data.go.kr에서 발급받은 서비스 키.
+          .env.example의 BUILDING_LEDGER_API_KEY와 이름 규칙을 맞춤 — 실제로는
+          같은 data.go.kr 계정 키를 재사용해도 되지만, 대장 API와 실거래가 API는
+          별도 활용신청 건이라 변수는 분리해둠)
 """
 from __future__ import annotations
 
@@ -46,7 +48,7 @@ DEFAULT_MAX_AREA_M2 = 40.0
 
 
 def _get_api() -> TransactionPrice:
-    service_key = os.environ["MOLIT_API_SERVICE_KEY"]
+    service_key = os.environ["REAL_TRANSACTION_PRICE_API_KEY"]
     return TransactionPrice(service_key)
 
 
@@ -163,7 +165,7 @@ def is_bait_signal(comparison: dict, threshold_percent: float = 30.0) -> bool:
 
 
 if __name__ == "__main__":
-    # 수동 테스트: MOLIT_API_SERVICE_KEY 환경변수 설정 후
+    # 수동 테스트: REAL_TRANSACTION_PRICE_API_KEY 환경변수 설정 후
     #   cd backend && python -m app.services.price_service
     sample = get_price_comparison(
         sigungu_code=SUWON_SIGUNGU_CODE["영통구"],
