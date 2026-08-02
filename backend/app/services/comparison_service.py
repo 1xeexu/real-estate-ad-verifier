@@ -73,18 +73,21 @@ def to_spec_comparison(engine_item: dict) -> dict:
         "note": engine_item.get("message")
     }
     
-def run_comparison(ad_text: str, ledger_data: dict, dong_ho: str | None = None,
-                   use_llm: bool = True) -> dict:
+def run_comparison(ad_text, ledger_data, dong_ho=None, use_llm=True):
     """
     광고 문구 → LLM 또는 규칙 추출 → 대장 대조 → 명세서 형식 변환
     """
     # 1. 광고 문구에서 항목 추출
     if use_llm:
         advertised = extract_with_llm(ad_text)
-        if not advertised:  # LLM 실패 → 규칙 기반 폴백
+        if advertised:
+            method = "llm"
+        else:  # LLM 실패 → 규칙 기반 폴백
             advertised = extract_listing_fields(ad_text)
+            method = "rule_based_fallback"
     else:
         advertised = extract_listing_fields(ad_text)
+        method = "rule"
         
     # 2. 대장 평탄화
     flat_ledger = flatten_ledger(ledger_data, dong_ho)
@@ -101,5 +104,5 @@ def run_comparison(ad_text: str, ledger_data: dict, dong_ho: str | None = None,
         "matched_count": summary["match_count"],
         "mismatch_count": summary["mismatch_count"],
         "unverifiable_count": summary["unverifiable_count"],
-        "extraction_method": "llm" if use_llm and advertised else "rule",  # 어느 방식인지 기록
+        "extraction_method": method,  # 어느 방식인지 기록
     }
