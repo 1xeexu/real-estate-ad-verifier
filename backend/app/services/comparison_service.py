@@ -21,10 +21,13 @@ def flatten_ledger(ledger_data: dict, dong_ho: str | None = None) -> dict:
     # 전용면적
     areas = ledger_data.get("exclusive_areas", [])
     if areas:
-        target = next((area for area in areas if area.get("dong_ho") == dong_ho), areas[0])
-        flat["exclusive_area_m2"] = target.get("exclusive_area_m2")
-        if target.get("floor"):
-            flat["floor"] = target.get("floor")
+        target = next((area for area in areas if area.get("dong_ho") == dong_ho), None)
+        if target:
+            flat["exclusive_area_m2"] = target.get("exclusive_area_m2")
+            if target.get("floor"):
+                flat["floor"] = target["floor"]
+            if target.get("supply_area_m2"):
+                flat["supply_area_m2"] = target["supply_area_m2"]
             
     # 건물 기본정보
     info = ledger_data.get("building_info", {})
@@ -32,6 +35,8 @@ def flatten_ledger(ledger_data: dict, dong_ho: str | None = None) -> dict:
         flat["main_use"] = info["main_purpose"]
     if info.get("approval_date"):
         flat["approval_date"] = info["approval_date"]
+    if info.get("total_floors_above"):
+        flat["total_floors"] = info["total_floors_above"]
         
     return flat
 
