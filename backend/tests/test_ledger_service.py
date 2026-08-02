@@ -67,6 +67,26 @@ AREA_ROWS = [
     },
 ]
 
+MULTIFAMILY_TITLE_ROWS = [
+    {
+        "platPlc": (
+            "경기도 성남시 분당구 "
+            "테스트동 100번지"
+        ),
+        "newPlatPlc": (
+            "경기도 성남시 분당구 "
+            "테스트로 10"
+        ),
+        "bldNm": "테스트 다가구주택",
+        "dongNm": "105동",
+        "mainAtchGbCdNm": "주건축물",
+        "mainPurpsCdNm": "단독주택",
+        "etcPurps": "다가구주택",
+        "useAprDay": "20190510",
+        "grndFlrCnt": 4,
+        "ugrndFlrCnt": 0,
+    }
+]
 
 class LedgerServiceTest(unittest.TestCase):
     @patch("app.services.ledger_service._request_all")
@@ -151,6 +171,79 @@ class LedgerServiceTest(unittest.TestCase):
         self.assertEqual(
             result["warnings"][0]["code"],
             "UNIT_NOT_SPECIFIED",
+        )
+
+    @patch(
+        "app.services.ledger_service._request_all"
+    )
+    def test_multifamily_unit_area_not_registered(
+        self,
+        mock_request_all,
+    ):
+        mock_request_all.side_effect = [
+            MULTIFAMILY_TITLE_ROWS,
+            FLOOR_ROWS,
+            [],
+            [],
+        ]
+
+        result = get_ledger_data(
+            sigungu_code="41135",
+            bjdong_code="11000",
+            bun="100",
+            ji="0",
+            plat_gb_cd="0",
+            dong_ho="105동 503호",
+        )
+
+        self.assertEqual(
+            result["exclusive_areas"],
+            [],
+        )
+        self.assertEqual(
+            result["building_info"][
+                "detail_purpose"
+            ],
+            "다가구주택",
+        )
+        self.assertEqual(
+            result["warnings"][0]["code"],
+            (
+                "MULTIFAMILY_UNIT_"
+                "NOT_REGISTERED"
+            ),
+        )
+
+    @patch(
+        "app.services.ledger_service._request_all"
+    )
+    def test_multifamily_wrong_unit_when_units_exist(
+        self,
+        mock_request_all,
+    ):
+        mock_request_all.side_effect = [
+            MULTIFAMILY_TITLE_ROWS,
+            FLOOR_ROWS,
+            UNIT_ROWS,
+            AREA_ROWS,
+        ]
+
+        result = get_ledger_data(
+            sigungu_code="41135",
+            bjdong_code="11000",
+            bun="100",
+            ji="0",
+            plat_gb_cd="0",
+            dong_ho="105동 999호",
+        )
+
+        self.assertEqual(
+            result["exclusive_areas"],
+            [],
+        )
+        self.assertEqual(
+            result["warnings"][0]["code"],
+            "UNIT_NOT_IDENTIFIABLE",
         )
 
     @patch("app.services.ledger_service._request_all")
