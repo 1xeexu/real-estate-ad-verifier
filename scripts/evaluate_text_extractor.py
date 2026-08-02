@@ -19,14 +19,17 @@
 from __future__ import annotations
 
 import csv
+import sys
 from pathlib import Path
 from typing import Any
 
-from comparison import extract_listing_fields
-
-from generate_synthetic_eval_set import LISTINGS_CSV, _canonical_main_use, _parse_floor
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))  # backend/app/services/... 를 app.services...로 임포트하기 위함
+
+from app.services.comparison import extract_listing_fields  # noqa: E402
+
+from generate_synthetic_eval_set import LISTINGS_CSV, _canonical_main_use, _parse_floor  # noqa: E402
+
 REPORT_MD = ROOT / "docs" / "results" / "text-extractor-baseline-report.md"
 
 FIELDS = ["exclusive_area_m2", "floor", "approval_date", "main_use"]

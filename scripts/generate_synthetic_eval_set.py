@@ -22,18 +22,26 @@
 출력:
   - dataset/eval/synthetic_eval_set.csv   (케이스별 상세, 원본 주소 포함 — gitignore됨)
   - docs/results/synthetic-eval-report.md (집계 결과만, 공유용)
+
+참고: 대조 엔진(comparison 패키지)은 backend/app/services/comparison/에 있다
+(구 위치 comparison/ 은 진주영님이 backend/app/services/ 하위로 이동시킴,
+2026-07-28 "대조 엔진을 app/services 하위로 이동" 커밋). 아래 sys.path 설정은
+그 위치를 기준으로 한다.
 """
 from __future__ import annotations
 
 import csv
 import random
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
-from comparison import compare_listing_with_ledger
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))  # backend/app/services/... 를 app.services...로 임포트하기 위함
+
+from app.services.comparison import compare_listing_with_ledger  # noqa: E402
+
 LISTINGS_CSV = ROOT / "dataset" / "raw" / "listings.csv"
 EVAL_CSV = ROOT / "dataset" / "eval" / "synthetic_eval_set.csv"
 REPORT_MD = ROOT / "docs" / "results" / "synthetic-eval-report.md"
