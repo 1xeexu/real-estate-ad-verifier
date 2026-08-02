@@ -357,11 +357,72 @@ def _build_floor_map(
     return result
 
 
+def _is_multifamily_title(
+    title: dict | None,
+) -> bool:
+    """
+    표제부의 주용도 또는 세부 용도에서
+    다가구주택 여부를 확인한다.
+    """
+
+    if not title:
+        return False
+
+    purpose_text = " ".join(
+        str(title.get(field) or "")
+        for field in (
+            "mainPurpsCdNm",
+            "etcPurps",
+        )
+    )
+
+    normalized = re.sub(
+        r"\s+",
+        "",
+        purpose_text,
+    )
+
+    return "다가구" in normalized
+
+
+def _has_registered_exclusive_units(
+    area_rows: list[dict],
+    target_dong: str | None,
+) -> bool:
+    """
+    대상 건물 또는 동에 호실별 전유면적 자료가
+    하나라도 존재하는지 확인한다.
+    """
+
+    for row in area_rows:
+        row_dong = _normalize_dong(
+            row.get("dongNm")
+        )
+
+        if (
+            target_dong
+            and row_dong != target_dong
+        ):
+            continue
+
+        row_ho = _normalize_ho(
+            row.get("hoNm")
+        )
+        area_type = str(
+            row.get("exposPubuseGbCdNm")
+            or ""
+        ).strip()
+
+        if row_ho and area_type == "전유":
+            return True
+
+    return False
 def _build_exclusive_areas(
     area_rows: list[dict],
     unit_rows: list[dict],
     target_dong: str | None,
     target_ho: str | None,
+    is_multifamily: bool = False,
 ) -> tuple[list[dict], list[dict]]:
     warnings: list[dict] = []
 
@@ -434,15 +495,44 @@ def _build_exclusive_areas(
         return [], warnings
 
     if not grouped:
-        warnings.append(
-            {
-                "code": "UNIT_NOT_IDENTIFIABLE",
-                "message": (
-                    "입력한 동·호와 일치하는 "
-                    "전유면적을 찾지 못했습니다."
-                ),
-            }
+        has_registered_units = (
+            _has_registered_exclusive_units(
+                area_rows,
+                target_dong,
+            )
         )
+
+        if (
+            is_multifamily
+            and not has_registered_units
+        ):
+            warnings.append(
+                {
+                    "code": (
+                        "MULTIFAMILY_UNIT_"
+                        "NOT_REGISTERED"
+                    ),
+                    "message": (
+                        "다가구주택은 호실별 "
+                        "전유면적이 건축물대장에 "
+                        "개별 등재되지 않을 수 있어 "
+                        "확인이 필요합니다."
+                    ),
+                }
+            )
+        else:
+            warnings.append(
+                {
+                    "code": (
+                        "UNIT_NOT_IDENTIFIABLE"
+                    ),
+                    "message": (
+                        "입력한 동·호와 일치하는 "
+                        "전유면적을 찾지 못했습니다."
+                    ),
+                }
+            )
+
         return [], warnings
 
     result = []
@@ -532,6 +622,10 @@ def get_ledger_data(
         target_dong,
     )
 
+    is_multifamily = _is_multifamily_title(
+        selected_title
+    )
+
     if selected_title is None:
         warnings.append(
             {
@@ -569,6 +663,7 @@ def get_ledger_data(
         unit_rows,
         target_dong,
         target_ho,
+        is_multifamily,
     )
     warnings.extend(unit_warnings)
 
