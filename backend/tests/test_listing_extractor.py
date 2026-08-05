@@ -146,20 +146,39 @@ class ListingExtractorTest(unittest.TestCase):
             28.0,
         )
 
-    def test_extract_studio_real_pyeong(
+    def test_do_not_treat_informal_area_as_exclusive(
         self,
     ) -> None:
-        ad_text = (
-            "실평수 7평의 깔끔한 원룸입니다."
+        ad_texts = (
+            "실평수 7평의 깔끔한 원룸입니다.",
+            "실면적 8평 원룸입니다.",
+            "실사용면적 9평 원룸입니다.",
         )
 
-        result = extract_listing_fields(ad_text)
+        for ad_text in ad_texts:
+            with self.subTest(ad_text=ad_text):
+                result = extract_listing_fields(
+                    ad_text
+                )
 
-        self.assertAlmostEqual(
-            result["exclusive_area_m2"],
-            23.1406,
-            places=4,
+                self.assertNotIn(
+                    "exclusive_area_m2",
+                    result,
+                )
+
+
+    def test_do_not_extract_pyeong_range_expression(
+        self,
+    ) -> None:
+        result = extract_listing_fields(
+            "전용 8평대 원룸입니다."
         )
+
+        self.assertNotIn(
+            "exclusive_area_m2",
+            result,
+        )
+
 
     def test_do_not_extract_non_area_pyeong_words(
         self,

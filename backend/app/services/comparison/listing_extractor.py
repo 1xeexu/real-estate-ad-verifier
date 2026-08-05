@@ -9,7 +9,7 @@ AREA_UNIT_PATTERN = r"(?:㎡|m²|m2|제곱미터)"
 
 PYEONG_UNIT_PATTERN = (
     r"(?:평|坪)"
-    r"(?=$|[\s,./()\-]|(?:의|인|짜리|대|형))"
+    r"(?=$|[\s,./()\-]|(?:의|인|짜리|형))"
 )
 
 PYEONG_TO_M2 = 3.3058
@@ -347,15 +347,7 @@ def extract_listing_fields(
 
     exclusive_area = _extract_area(
         normalized_text,
-        (
-            r"(?:"
-            r"전용\s*면적|"
-            r"전용|"
-            r"실\s*사용\s*면적|"
-            r"실\s*면적|"
-            r"실\s*평수"
-            r")"
-        ),
+        r"(?:전용\s*면적|전용)",
     )
 
     if exclusive_area is not None:
