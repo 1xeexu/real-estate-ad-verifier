@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from comparison import extract_listing_fields
+from app.services.comparison import extract_listing_fields
 
 
 class ListingExtractorTest(unittest.TestCase):

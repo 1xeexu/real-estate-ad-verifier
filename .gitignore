@@ -1,16 +1,36 @@
-dataset/
-# macOS
-.DS_Store
+# === 환경변수 ===
+.env
+.env.local
+*.env
 
-# Python virtual environment
+# === 가상환경 ===
 .venv/
+venv/
+env/
 
-# VS Code
-.vscode/
-
-# Python cache
+# === Python ===
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
 
-# Analysis result files
+# === Node / React ===
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# === 업로드 / 데이터셋 ===
+backend/uploads/
+dataset/
+*.jpg
+*.jpeg
+*.png
+
+# === 분석 결과 ===
 ai/**/results/
+
+# === IDE / OS ===
+.vscode/
+.idea/
+.DS_Store

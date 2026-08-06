@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from comparison import compare_listing_with_ledger
+from app.services.comparison import compare_listing_with_ledger
 
 
 class ListingComparatorTest(unittest.TestCase):
