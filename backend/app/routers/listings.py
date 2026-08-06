@@ -56,11 +56,14 @@ def run_verification_task(verification_id: str, listing: dict):
         # 가격 비교 (10초 제한)
         sigungu_code = _resolve_sigungu(listing["address"])
         if sigungu_code and listing.get("monthly_rent_krw"):
-            result["price_comparison"] = _get_price_with_timeout(
-                sigungu_code,
-                listing.get("deposit_krw") or 0,
-                listing["monthly_rent_krw"],
-            )
+            try:
+                result["price_comparison"] = get_price_comparison(
+                    sigungu_code=sigungu_code,
+                    advertised_deposit_krw=listing.get("deposit_krw") or 0,
+                    advertised_monthly_rent_krw=listing["monthly_rent_krw"],
+                )
+            except Exception as e:
+                result["price_comparison"] = {"note": f"시세 조회 실패: {type(e).__name__}"}
                 
         store[verification_id].update({
             "status": "completed", "result": result,
@@ -72,13 +75,20 @@ def run_verification_task(verification_id: str, listing: dict):
 
 router = APIRouter(prefix="/listings", tags=["listings"])
 
+@router.get("")                                              # 매물 목록 (34건)
+def list_all_listings():
+    return ok({"listings": load_listings()})
+
 @router.post("", status_code=201)                            # 3-1 매물 등록
 def create_listing():
     return ok({"TODO": "매물 등록"})
 
 @router.get("/{listing_id}")                                 # 3-2 매물 조회
 def get_listing(listing_id: str):
-    return ok({"TODO": "매물 조회", "listing_id": listing_id})
+    listing = get_listing_data(listing_id)
+    if not listing:
+        raise HTTPException(404, "없는 매물입니다")
+    return ok(listing)
 
 @router.delete("/{listing_id}", status_code=204)             # 3-2 매물 삭제
 def delete_listing(listing_id: str):
