@@ -100,6 +100,105 @@ class ListingExtractorTest(unittest.TestCase):
             },
         )
 
+    def test_extract_exclusive_pyeong(self) -> None:
+        ad_text = (
+            "전용 8.5평 원룸 매물입니다."
+        )
+
+        result = extract_listing_fields(ad_text)
+
+        self.assertAlmostEqual(
+            result["exclusive_area_m2"],
+            28.0993,
+            places=4,
+        )
+
+    def test_extract_supply_pyeong(self) -> None:
+        ad_text = (
+            "전용 10평, 공급면적 25평 "
+            "아파트 매물입니다."
+        )
+
+        result = extract_listing_fields(ad_text)
+
+        self.assertAlmostEqual(
+            result["exclusive_area_m2"],
+            33.058,
+            places=4,
+        )
+        self.assertAlmostEqual(
+            result["supply_area_m2"],
+            82.645,
+            places=4,
+        )
+
+    def test_square_meter_has_priority_over_pyeong(
+        self,
+    ) -> None:
+        ad_text = (
+            "전용 28㎡(8.5평) 원룸입니다."
+        )
+
+        result = extract_listing_fields(ad_text)
+
+        self.assertEqual(
+            result["exclusive_area_m2"],
+            28.0,
+        )
+
+    def test_do_not_treat_informal_area_as_exclusive(
+        self,
+    ) -> None:
+        ad_texts = (
+            "실평수 7평의 깔끔한 원룸입니다.",
+            "실면적 8평 원룸입니다.",
+            "실사용면적 9평 원룸입니다.",
+        )
+
+        for ad_text in ad_texts:
+            with self.subTest(ad_text=ad_text):
+                result = extract_listing_fields(
+                    ad_text
+                )
+
+                self.assertNotIn(
+                    "exclusive_area_m2",
+                    result,
+                )
+
+
+    def test_do_not_extract_pyeong_range_expression(
+        self,
+    ) -> None:
+        result = extract_listing_fields(
+            "전용 8평대 원룸입니다."
+        )
+
+        self.assertNotIn(
+            "exclusive_area_m2",
+            result,
+        )
+
+
+    def test_do_not_extract_non_area_pyeong_words(
+        self,
+    ) -> None:
+        ad_text = (
+            "평택시 원룸이며 평일 입주 가능합니다. "
+            "1.5룸, 84A 타입입니다."
+        )
+
+        result = extract_listing_fields(ad_text)
+
+        self.assertNotIn(
+            "exclusive_area_m2",
+            result,
+        )
+        self.assertNotIn(
+            "supply_area_m2",
+            result,
+        )
+
     def test_invalid_text_type(self) -> None:
         with self.assertRaises(TypeError):
             extract_listing_fields(123)  # type: ignore[arg-type]
