@@ -31,6 +31,11 @@ dataset/
 # === 분석 결과 ===
 ai/**/results/
 
+# === 데이터베이스 ===
+*.db
+*.sqlite
+*.sqlite3
+
 # === IDE / OS ===
 .vscode/
 .idea/

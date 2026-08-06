@@ -3,7 +3,7 @@
 import uuid
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, JSON, func
 from sqlalchemy.orm import relationship
-from app.database import Base
+from app.core.database import Base
 
 def generate_verification_id():
     return f"vrf_{uuid.uuid4().hex[:8]}"   # 예: "vrf_8f3d2b1c"

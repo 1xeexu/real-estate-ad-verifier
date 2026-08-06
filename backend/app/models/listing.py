@@ -3,7 +3,7 @@
 import uuid
 from sqlalchemy import Column, Integer, String, Float, DateTime, func
 from sqlalchemy.orm import relationship
-from app.database import Base
+from app.core.database import Base
 
 def generate_listing_id():
     return f"lst_{uuid.uuid4().hex[:8]}"

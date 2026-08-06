@@ -1,7 +1,7 @@
 # backend/app/models/ledger_cache.py
 
 from sqlalchemy import Column, Integer, String, DateTime, JSON, func
-from app.database import Base
+from app.core.database import Base
 
 class LedgerCache(Base):
     __tablename__ = "ledger_cache"

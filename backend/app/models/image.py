@@ -3,7 +3,7 @@
 import uuid
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
-from app.database import Base
+from app.core.database import Base
 
 def generate_image_id():
     return f"img_{uuid.uuid4().hex[:8]}"
