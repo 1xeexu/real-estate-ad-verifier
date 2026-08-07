@@ -28,4 +28,6 @@ def get_verification(verification_id: str):
         "matched_count": result["matched_count"],
         "mismatch_count": result["mismatch_count"],
         "unverifiable_count": result["unverifiable_count"],
+        "extraction_method": result.get("extraction_method"),
+        "price_comparison": result.get("price_comparison"),
     })

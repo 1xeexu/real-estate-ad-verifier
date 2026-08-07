@@ -134,8 +134,8 @@ def get_price_comparison(
         }
 
     # PublicDataReader는 보증금/월세를 만원 단위로 반환하므로 원 단위로 환산
-    deposits_krw = pd.to_numeric(df["보증금"], errors="coerce").dropna() * 10_000
-    rents_krw = pd.to_numeric(df["월세"], errors="coerce").dropna() * 10_000
+    deposits_krw = pd.to_numeric(df["보증금액"], errors="coerce").dropna() * 10_000
+    rents_krw = pd.to_numeric(df["월세금액"], errors="coerce").dropna() * 10_000
 
     note = f"인근 {'동일 법정동' if bjdong_name else '동일 시군구'} 원룸 최근 {months_back}개월 실거래 기준"
 

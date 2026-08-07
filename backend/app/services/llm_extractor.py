@@ -10,8 +10,6 @@ load_dotenv(Path(__file__).parent.parent.parent / ".env")
 from google import genai
 from google.genai import types
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-
 # 프롬프트 파일 로드
 PROMPT_PATH = Path(__file__).parent.parent.parent / "prompts" / "extract_v1.txt"
 SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8")
@@ -21,6 +19,18 @@ PYEONG_TO_M2 = 3.3058
 def pyeong_to_m2(pyeong: float) -> float:
     """평 → ㎡ 공통 변환"""
     return round(pyeong * PYEONG_TO_M2, 4)
+
+_client = None
+
+def _get_client():
+    """Client를 실제로 필요할 때 한 번만 생성 (지연 생성)"""
+    global _client
+    if _client is None:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GEMINI_API_KEY가 없습니다")
+        _client = genai.Client(api_key=api_key)
+    return _client
 
 RESPONSE_SCHEMA = {
     "type": "object",
@@ -55,6 +65,7 @@ def extract_with_llm(ad_text: str) -> dict:
         return {}
 
     try:
+        client = _get_client()
         response = client.models.generate_content(
             model="gemini-flash-lite-latest",
             contents=ad_text,
