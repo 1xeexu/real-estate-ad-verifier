@@ -6,7 +6,7 @@ from app.core.response import ok
 from datetime import datetime
 import concurrent.futures
 from app.core.mock_store import store
-from app.services.comparison_service import run_comparison
+from app.services.comparison_service import run_structured_comparison
 from app.services.listing_store import load_listings, get_listing as get_listing_data
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
 
@@ -51,7 +51,7 @@ def run_verification_task(verification_id: str, listing: dict):
         store[verification_id]["status"] = "processing"
         
         # 면적/용도 대조
-        result = run_comparison(listing["ad_text"], SAMPLE_LEDGER, dong_ho="201")
+        result = run_structured_comparison(listing, SAMPLE_LEDGER, dong_ho="201")
         
         # 가격 비교 (10초 제한)
         sigungu_code = _resolve_sigungu(listing["address"])
