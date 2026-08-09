@@ -1,9 +1,9 @@
 # backend/app/services/comparison_service.py
 
 import re
-from app.services.comparison import compare_listing_with_ledger   # 대조만 (verify_listing 아님)
-from app.services.llm_extractor import extract_with_llm            # LLM 추출
-from app.services.comparison import extract_listing_fields 
+from app.services.comparison import compare_listing_with_ledger, extract_listing_fields
+from app.services.llm_extractor import extract_with_llm, detect_disclosure_llm
+from app.services.exaggeration_dict import check_disclosure_rule, match_exaggerations
 
 # 명세서 4-2 기준 항목별 메타데이터
 FIELD_META = {
@@ -168,3 +168,53 @@ def normalize_main_use(value: str) -> str | None:
     if "고시원" in v:   return "고시원"
     
     return value   # 매칭 안 되면 원본 유지
+
+def run_disclosure_check(ad_text: str, listing: dict = None) -> dict:
+    """과장 표현, 명시의무 확인: 규칙 기반 + LLM 이중 체크"""
+    # 1. 과장 표현
+    rule_matches = match_exaggerations(ad_text)
+
+    llm_result = detect_disclosure_llm(ad_text)
+    llm_exaggerations = llm_result.get("exaggeration_phrases", [])
+
+    merged = {}
+    for e in rule_matches:
+        merged[e["phrase"]] = {**e, "method": "rule"}
+    for e in llm_exaggerations:
+        phrase = e["phrase"]
+        if phrase not in merged:   # 규칙에 없는 것만 LLM으로 추가
+            merged[phrase] = {
+                "phrase": phrase,
+                "category": e.get("category", ""),
+                "method": "llm",
+            }
+        else:
+            merged[phrase]["method"] = "rule+llm"
+
+    exaggerations = list(merged.values())
+    
+    # 2. 명시의무
+    llm_items = {r["item"]: r["present"] for r in llm_result.get("required_items", [])}
+    rule_items = check_disclosure_rule(listing) if listing else {}
+    
+    required_items = []
+    for item in ["소재지", "면적", "가격", "용도", "거래형태", "방/욕실 수",
+                 "층수", "사용승인일", "주차", "향"]:
+        if item in rule_items:
+            # CSV로 확인 가능한 항목 → 규칙 우선
+            present = rule_items[item]
+            method = "rule"
+        else:
+            # CSV에 없는 항목(거래형태, 방/욕실, 주차) → LLM 판단
+            present = llm_items.get(item, False)
+            method = "llm"
+        required_items.append({"item": item, "present": present, "method": method})
+    
+    missing = [r for r in required_items if not r["present"]]
+
+    return {
+        "exaggeration_phrases": exaggerations,
+        "required_items": required_items,
+        "missing_count": len(missing),
+        "risk_level": "확인 필요" if exaggerations or missing else "특이사항 없음",
+    }
