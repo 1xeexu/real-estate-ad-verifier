@@ -9,6 +9,9 @@ from app.core.mock_store import store
 from app.services.comparison_service import run_structured_comparison
 from app.services.listing_store import load_listings, get_listing as get_listing_data
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
+from app.services.address_service import resolve_address_to_params
+from app.services.ledger_cache_service import get_ledger_data_with_cache
+from app.core.database import SessionLocal
 
 # 임시 대장 데이터
 SAMPLE_LEDGER = {
@@ -46,25 +49,51 @@ def _get_price_with_timeout(sigungu_code, deposit, rent, timeout=10):
             return {"note": f"시세 조회 실패: {type(e).__name__}"}
         
 def run_verification_task(verification_id: str, listing: dict):
-    """백그라운드에서 면적 대조 + 가격 비교 → store에 결과 저장"""
+    """백그라운드에서 실제 대장 대조 + 가격 비교 → store에 결과 저장"""
     try:
         store[verification_id]["status"] = "processing"
-        
-        # 면적/용도 대조
-        result = run_structured_comparison(listing, SAMPLE_LEDGER, dong_ho="201")
-        
-        # 가격 비교 (10초 제한)
-        sigungu_code = _resolve_sigungu(listing["address"])
-        if sigungu_code and listing.get("monthly_rent_krw"):
+
+        # 주소 → 대장 파라미터 변환
+        params = resolve_address_to_params(listing["address"])
+
+        # 실제 대장 조회 (캐시 사용)
+        ledger_data = None
+        if params:
+            db = SessionLocal()
             try:
-                result["price_comparison"] = get_price_comparison(
-                    sigungu_code=sigungu_code,
-                    advertised_deposit_krw=listing.get("deposit_krw") or 0,
-                    advertised_monthly_rent_krw=listing["monthly_rent_krw"],
+                ledger_data = get_ledger_data_with_cache(
+                    db,
+                    sigungu_code=params["sigungu_code"],
+                    bjdong_code=params["bjdong_code"],
+                    bun=params["bun"],
+                    ji=params["ji"],
+                    dong_ho=None,   # CSV에 호수 없음
                 )
             except Exception as e:
-                result["price_comparison"] = {"note": f"시세 조회 실패: {type(e).__name__}"}
-                
+                ledger_data = None
+                ledger_error = f"대장 조회 실패: {type(e).__name__}"
+            finally:
+                db.close()
+
+        # 대조 (실제 대장으로)
+        if ledger_data:
+            result = run_structured_comparison(listing, ledger_data, dong_ho=None)
+        else:
+            result = {
+                "comparisons": [], "matched_count": 0, "mismatch_count": 0,
+                "unverifiable_count": 0, "extraction_method": "structured",
+                "note": "대장 조회 불가 (주소 변환 실패 또는 API 오류)",
+            }
+
+        # 가격 비교 (timeout 10초)
+        sigungu_code = _resolve_sigungu(listing["address"])
+        if sigungu_code and listing.get("monthly_rent_krw"):
+            result["price_comparison"] = _get_price_with_timeout(
+                sigungu_code,
+                listing.get("deposit_krw") or 0,
+                listing["monthly_rent_krw"],
+            )
+
         store[verification_id].update({
             "status": "completed", "result": result,
             "completed_at": datetime.now(),
@@ -79,24 +108,12 @@ router = APIRouter(prefix="/listings", tags=["listings"])
 def list_all_listings():
     return ok({"listings": load_listings()})
 
-@router.post("", status_code=201)                            # 3-1 매물 등록
-def create_listing():
-    return ok({"TODO": "매물 등록"})
-
 @router.get("/{listing_id}")                                 # 3-2 매물 조회
 def get_listing(listing_id: str):
     listing = get_listing_data(listing_id)
     if not listing:
         raise HTTPException(404, "없는 매물입니다")
     return ok(listing)
-
-@router.delete("/{listing_id}", status_code=204)             # 3-2 매물 삭제
-def delete_listing(listing_id: str):
-    return
-
-@router.post("/{listing_id}/images", status_code=201)        # 3-3 이미지 업로드
-def upload_image(listing_id: str):
-    return ok({"TODO": "이미지 업로드"})
 
 @router.post("/{listing_id}/verification", status_code=202)  # 4-1 대조 요청
 def request_verification(listing_id: str, background_tasks: BackgroundTasks):

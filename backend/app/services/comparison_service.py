@@ -161,7 +161,7 @@ def normalize_main_use(value: str) -> str | None:
     v = value.replace(" ", "")
     if "다가구" in v:   return "다가구주택"
     if "다세대" in v:   return "다세대주택"
-    if "오피스텔" in v: return "오피스텔"
+    if "오피스텔" in v or "업무시설" in v: return "오피스텔"
     if "아파트" in v or "공동주택" in v: return "공동주택"
     if "단독주택" in v: return "단독주택"
     if "근린생활" in v or "근생" in v: return "근린생활시설"
