@@ -1,5 +1,6 @@
 # backend/app/services/comparison_service.py
 
+import re
 from app.services.comparison import compare_listing_with_ledger   # 대조만 (verify_listing 아님)
 from app.services.llm_extractor import extract_with_llm            # LLM 추출
 from app.services.comparison import extract_listing_fields 
@@ -106,3 +107,64 @@ def run_comparison(ad_text, ledger_data, dong_ho=None, use_llm=True):
         "unverifiable_count": summary["unverifiable_count"],
         "extraction_method": method,  # 어느 방식인지 기록
     }
+    
+def parse_claimed_floor(floor_str: str) -> int | None:
+    """
+    102동 13층/15층 → 13 변환
+    """
+    if not floor_str:
+        return None
+    m = re.search(r'(\d+)층\s*/', floor_str)
+    if m:
+        return int(m.group(1))
+    m = re.search(r'(\d+)층', floor_str)
+    return int(m.group(1)) if m else None
+
+def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) -> dict:
+    """
+    CSV 정형 광고값을 직접 사용해 대장과 대조
+    """
+    advertised = {}
+    
+    if listing.get("advertised_area_m2") is not None:
+        advertised["exclusive_area_m2"] = listing["advertised_area_m2"]
+    floor = parse_claimed_floor(listing.get("claimed_floor"))
+    if floor is not None:
+        advertised["floor"] = floor
+    if listing.get("building_type"):
+        advertised["main_use"] = listing["building_type"]
+    if listing.get("claimed_built_date"):
+        advertised["approval_date"] = listing["claimed_built_date"]
+
+    flat_ledger = flatten_ledger(ledger_data, dong_ho)
+    if flat_ledger.get("main_use"):
+        flat_ledger["main_use"] = normalize_main_use(flat_ledger["main_use"])
+    comparison_result = compare_listing_with_ledger(advertised, flat_ledger)
+    comparisons = [to_spec_comparison(c) for c in comparison_result["comparisons"]]
+    summary = comparison_result["summary"]
+
+    return {
+        "comparisons": comparisons,
+        "matched_count": summary["match_count"],
+        "mismatch_count": summary["mismatch_count"],
+        "unverifiable_count": summary["unverifiable_count"],
+        "extraction_method": "structured",
+    }
+    
+def normalize_main_use(value: str) -> str | None:
+    """
+    용도 표기를 표준값으로 - 대장('단독주택-다가구주택')·광고('다가구주택') 통일
+    """
+    if not value:
+        return None
+    
+    v = value.replace(" ", "")
+    if "다가구" in v:   return "다가구주택"
+    if "다세대" in v:   return "다세대주택"
+    if "오피스텔" in v or "업무시설" in v: return "오피스텔"
+    if "아파트" in v or "공동주택" in v: return "공동주택"
+    if "단독주택" in v: return "단독주택"
+    if "근린생활" in v or "근생" in v: return "근린생활시설"
+    if "고시원" in v:   return "고시원"
+    
+    return value   # 매칭 안 되면 원본 유지

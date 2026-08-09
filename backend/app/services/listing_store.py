@@ -26,6 +26,7 @@ def load_listings() -> list[dict]:
                 "building_type": row["building_type"],
                 "advertised_area_m2": _to_float(row["claimed_area_exclusive_m2"]),
                 "claimed_floor": row["claimed_floor"],
+                "claimed_built_date": row.get("claimed_built_date"),
                 "deposit_krw": _to_int(row["deposit_krw"]),
                 "monthly_rent_krw": _to_int(row["monthly_rent_krw"]),
                 "maintenance_fee_krw": _to_int(row["maintenance_fee_krw"]),
