@@ -55,3 +55,16 @@ def match_exaggerations(ad_text: str) -> list[dict]:
                 "method": "rule",
             })
     return found
+
+def check_disclosure_rule(listing: dict) -> dict:
+    """CSV 구조화 데이터로 명시의무 항목 확인 (규칙 기반)."""
+    checks = {
+        "소재지": bool(listing.get("address")),
+        "면적": listing.get("advertised_area_m2") is not None,
+        "가격": listing.get("deposit_krw") is not None or listing.get("monthly_rent_krw") is not None,
+        "용도": bool(listing.get("building_type")),
+        "층수": bool(listing.get("claimed_floor")),
+        "향": bool(listing.get("orientation")),
+        "사용승인일": bool(listing.get("claimed_built_date")),
+    }
+    return checks

@@ -3,7 +3,7 @@
 import re
 from app.services.comparison import compare_listing_with_ledger, extract_listing_fields
 from app.services.llm_extractor import extract_with_llm, detect_disclosure_llm
-from app.services.exaggeration_dict import match_exaggerations
+from app.services.exaggeration_dict import check_disclosure_rule, match_exaggerations
 
 # 명세서 4-2 기준 항목별 메타데이터
 FIELD_META = {
@@ -169,16 +169,14 @@ def normalize_main_use(value: str) -> str | None:
     
     return value   # 매칭 안 되면 원본 유지
 
-def run_disclosure_check(ad_text: str) -> dict:
-    """과장 표현: 규칙 기반 + LLM 이중 체크 / 명시의무: LLM"""
-    # 1. 규칙 기반 (항상)
+def run_disclosure_check(ad_text: str, listing: dict = None) -> dict:
+    """과장 표현, 명시의무 확인: 규칙 기반 + LLM 이중 체크"""
+    # 1. 과장 표현
     rule_matches = match_exaggerations(ad_text)
 
-    # 2. LLM
     llm_result = detect_disclosure_llm(ad_text)
     llm_exaggerations = llm_result.get("exaggeration_phrases", [])
 
-    # ③ 규칙 + LLM 합치기 (phrase 기준 중복 제거, 규칙 우선)
     merged = {}
     for e in rule_matches:
         merged[e["phrase"]] = {**e, "method": "rule"}
@@ -194,11 +192,29 @@ def run_disclosure_check(ad_text: str) -> dict:
             merged[phrase]["method"] = "rule+llm"
 
     exaggerations = list(merged.values())
-    missing = [r for r in llm_result.get("required_items", []) if not r["present"]]
+    
+    # 2. 명시의무
+    llm_items = {r["item"]: r["present"] for r in llm_result.get("required_items", [])}
+    rule_items = check_disclosure_rule(listing) if listing else {}
+    
+    required_items = []
+    for item in ["소재지", "면적", "가격", "용도", "거래형태", "방/욕실 수",
+                 "층수", "사용승인일", "주차", "향"]:
+        if item in rule_items:
+            # CSV로 확인 가능한 항목 → 규칙 우선
+            present = rule_items[item]
+            method = "rule"
+        else:
+            # CSV에 없는 항목(거래형태, 방/욕실, 주차) → LLM 판단
+            present = llm_items.get(item, False)
+            method = "llm"
+        required_items.append({"item": item, "present": present, "method": method})
+    
+    missing = [r for r in required_items if not r["present"]]
 
     return {
         "exaggeration_phrases": exaggerations,
-        "required_items": llm_result.get("required_items", []),
+        "required_items": required_items,
         "missing_count": len(missing),
         "risk_level": "확인 필요" if exaggerations or missing else "특이사항 없음",
     }

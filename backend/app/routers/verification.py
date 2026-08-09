@@ -17,6 +17,7 @@ def get_verification(verification_id: str):
         return ok({
             "verification_id": verification_id,
             "status": task["status"],   # pending / processing / failed
+            "error": task.get("error"),
         })
     
     result = task["result"]

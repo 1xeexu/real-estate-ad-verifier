@@ -74,7 +74,7 @@ def run_verification_task(verification_id: str, listing: dict):
             }
 
         # 과장표현/명시의무 탐지 추가
-        result["disclosure_check"] = run_disclosure_check(listing["ad_text"])
+        result["disclosure_check"] = run_disclosure_check(listing["ad_text"], listing)
 
         # 가격 비교 (timeout 10초)
         sigungu_code = _resolve_sigungu(listing["address"])
