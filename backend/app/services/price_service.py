@@ -23,10 +23,26 @@ from __future__ import annotations
 import os
 import statistics
 from datetime import date
+from pathlib import Path
 from typing import Optional
 
 import pandas as pd
+from dotenv import load_dotenv
 from PublicDataReader import TransactionPrice
+
+# main.py/ledger_service.py/llm_extractor.py와 동일하게, 이 모듈 단독으로
+# import되는 경우(스크립트 직접 실행, 테스트 등)에도 .env가 로드되도록 함.
+# FastAPI 앱 경유로 쓰일 때는 main.py에서 이미 로드된 값이 있어 아무 효과 없음(안전).
+load_dotenv(Path(__file__).parent.parent.parent / ".env")
+
+
+class PriceServiceConfigError(RuntimeError):
+    """실거래가 조회에 필요한 설정(환경변수 등)이 없을 때."""
+
+
+class PriceServiceDataError(RuntimeError):
+    """실거래가 API 응답 형태가 예상과 다를 때 (컬럼명 변경 등)."""
+
 
 # 수원시 4개 구 시군구코드 (행정표준코드관리시스템 code.go.kr 기준)
 SUWON_SIGUNGU_CODE = {
@@ -48,7 +64,13 @@ DEFAULT_MAX_AREA_M2 = 40.0
 
 
 def _get_api() -> TransactionPrice:
-    service_key = os.environ["REAL_TRANSACTION_PRICE_API_KEY"]
+    service_key = os.environ.get("REAL_TRANSACTION_PRICE_API_KEY")
+    if not service_key:
+        raise PriceServiceConfigError(
+            "REAL_TRANSACTION_PRICE_API_KEY 환경변수가 설정되지 않았습니다. "
+            "backend/.env에 data.go.kr에서 발급받은 실거래가 API 키를 추가하세요 "
+            "(backend/.env.example 참고)."
+        )
     return TransactionPrice(service_key)
 
 
@@ -100,6 +122,11 @@ def fetch_nearby_transactions(
     result = pd.concat(frames, ignore_index=True)
 
     if bjdong_name:
+        if "법정동" not in result.columns:
+            raise PriceServiceDataError(
+                f"실거래가 API 응답에 '법정동' 컬럼이 없습니다. 실제 컬럼: {list(result.columns)}. "
+                "data.go.kr 응답 스키마가 바뀌었을 수 있습니다 — price_service.py의 컬럼명을 확인하세요."
+            )
         result = result[result["법정동"].astype(str).str.strip() == bjdong_name.strip()]
 
     if max_area_m2 is not None and "전용면적" in result.columns:
@@ -132,6 +159,13 @@ def get_price_comparison(
             "source": SOURCE_NAME,
             "note": f"최근 {months_back}개월간 인근 실거래 없음",
         }
+
+    missing_cols = [c for c in ("보증금액", "월세금액") if c not in df.columns]
+    if missing_cols:
+        raise PriceServiceDataError(
+            f"실거래가 API 응답에 예상한 컬럼이 없습니다: {missing_cols}. 실제 컬럼: {list(df.columns)}. "
+            "data.go.kr 응답 스키마가 바뀌었을 수 있습니다 — price_service.py의 컬럼명을 확인하세요."
+        )
 
     # PublicDataReader는 보증금/월세를 만원 단위로 반환하므로 원 단위로 환산
     deposits_krw = pd.to_numeric(df["보증금액"], errors="coerce").dropna() * 10_000

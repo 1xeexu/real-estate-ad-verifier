@@ -46,7 +46,7 @@ def _get_price_with_timeout(sigungu_code, deposit, rent, timeout=10):
         except concurrent.futures.TimeoutError:
             return {"note": "시세 조회 시간 초과 (10초)"}
         except Exception as e:
-            return {"note": f"시세 조회 실패: {type(e).__name__}"}
+            return {"note": f"시세 조회 실패: {type(e).__name__}: {e}"}
         
 def run_verification_task(verification_id: str, listing: dict):
     """백그라운드에서 실제 대장 대조 + 가격 비교 → store에 결과 저장"""
