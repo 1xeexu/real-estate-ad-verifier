@@ -137,6 +137,8 @@ def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) ->
         advertised["approval_date"] = listing["claimed_built_date"]
 
     flat_ledger = flatten_ledger(ledger_data, dong_ho)
+    if flat_ledger.get("main_use"):
+        flat_ledger["main_use"] = normalize_main_use(flat_ledger["main_use"])
     comparison_result = compare_listing_with_ledger(advertised, flat_ledger)
     comparisons = [to_spec_comparison(c) for c in comparison_result["comparisons"]]
     summary = comparison_result["summary"]
@@ -148,3 +150,21 @@ def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) ->
         "unverifiable_count": summary["unverifiable_count"],
         "extraction_method": "structured",
     }
+    
+def normalize_main_use(value: str) -> str | None:
+    """
+    용도 표기를 표준값으로 - 대장('단독주택-다가구주택')·광고('다가구주택') 통일
+    """
+    if not value:
+        return None
+    
+    v = value.replace(" ", "")
+    if "다가구" in v:   return "다가구주택"
+    if "다세대" in v:   return "다세대주택"
+    if "오피스텔" in v: return "오피스텔"
+    if "아파트" in v or "공동주택" in v: return "공동주택"
+    if "단독주택" in v: return "단독주택"
+    if "근린생활" in v or "근생" in v: return "근린생활시설"
+    if "고시원" in v:   return "고시원"
+    
+    return value   # 매칭 안 되면 원본 유지
