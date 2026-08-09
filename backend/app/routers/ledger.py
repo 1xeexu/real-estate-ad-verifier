@@ -1,12 +1,14 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 from fastapi.responses import JSONResponse
 
+from app.core.database import get_db
 from app.core.response import fail, ok
+from app.services.ledger_cache_service import get_ledger_data_with_cache
 from app.services.ledger_service import (
     LedgerExternalApiError,
     LedgerNotFoundError,
     LedgerServiceError,
-    get_ledger_data,
 )
 
 
@@ -24,9 +26,11 @@ def get_ledger(
     ji: str,
     plat_gb_cd: str = "0",
     dong_ho: str | None = None,
+    db: Session = Depends(get_db),
 ):
     try:
-        result = get_ledger_data(
+        result = get_ledger_data_with_cache(
+            db,
             sigungu_code=sigungu_code,
             bjdong_code=bjdong_code,
             bun=bun,
