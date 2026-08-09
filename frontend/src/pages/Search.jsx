@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { House, HousePlus } from "lucide-react";
 import { fetchListings, requestVerification } from "../api";
 import ListingCard from "../components/ListingCard";
+import Map from "../components/Map";
 
 function Search({ onVerified }) {
   const [listings, setListings] = useState([]);
@@ -45,19 +46,24 @@ function Search({ onVerified }) {
         </div>
       </header>
 
-      {/* 매물 리스트 */}
-      <div className="max-w-4xl mx-auto px-6 py-6 space-y-3">
-        {loading
-          ? [...Array(6)].map((_, i) => (
-              <div key={i} className="h-24 rounded-lg bg-gray-100 animate-pulse" />
-            ))
-          : listings.map((l) => (
-              <ListingCard
-                key={l.listing_id}
-                listing={l}
-                onClick={() => handleOpen(l.listing_id)}
-              />
-            ))}
+      {/* 좌: 리스트, 우: 지도 */}
+      <div className="max-w-[1400px] mx-auto lg:grid lg:grid-cols-2">
+        <div className="p-4 space-y-3 lg:h-[calc(100vh-73px)] lg:overflow-y-auto">
+          {loading
+            ? [...Array(6)].map((_, i) => (
+                <div key={i} className="h-24 rounded-lg bg-gray-100 animate-pulse" />
+              ))
+            : listings.map((l) => (
+                <ListingCard
+                  key={l.listing_id}
+                  listing={l}
+                  onClick={() => handleOpen(l.listing_id)}
+                />
+              ))}
+        </div>
+        <div className="h-[55vh] lg:h-[calc(100vh-73px)] border-t lg:border-t-0 lg:border-l border-gray-200">
+          {!loading && <Map listings={listings} onSelect={handleOpen} />}
+        </div>
       </div>
     </div>
   );
