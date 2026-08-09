@@ -30,4 +30,5 @@ def get_verification(verification_id: str):
         "unverifiable_count": result["unverifiable_count"],
         "extraction_method": result.get("extraction_method"),
         "price_comparison": result.get("price_comparison"),
+        "disclosure_check": result.get("disclosure_check"),
     })

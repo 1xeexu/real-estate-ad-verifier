@@ -6,23 +6,12 @@ from app.core.response import ok
 from datetime import datetime
 import concurrent.futures
 from app.core.mock_store import store
-from app.services.comparison_service import run_structured_comparison
+from app.services.comparison_service import run_structured_comparison, run_disclosure_check
 from app.services.listing_store import load_listings, get_listing as get_listing_data
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
 from app.services.address_service import resolve_address_to_params
 from app.services.ledger_cache_service import get_ledger_data_with_cache
 from app.core.database import SessionLocal
-
-# 임시 대장 데이터
-SAMPLE_LEDGER = {
-    "exclusive_areas": [
-        {"dong_ho": "201", "exclusive_area_m2": 22.4, "floor": "2층"}
-    ],
-    "building_info": {
-        "main_purpose": "단독주택-다가구주택",
-        "approval_date": "2011-03-15",
-    },
-}
 
 def _resolve_sigungu(address: str) -> str | None:
     """주소에서 수원 구 이름 찾아 시군구 코드 반환."""
@@ -33,7 +22,6 @@ def _resolve_sigungu(address: str) -> str | None:
 
 def _get_price_with_timeout(sigungu_code, deposit, rent, timeout=10):
     """실거래가 조회를 timeout 걸어서 실행"""
-    from app.services.price_service import get_price_comparison
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(
             get_price_comparison,
@@ -84,6 +72,9 @@ def run_verification_task(verification_id: str, listing: dict):
                 "unverifiable_count": 0, "extraction_method": "structured",
                 "note": "대장 조회 불가 (주소 변환 실패 또는 API 오류)",
             }
+
+        # 과장표현/명시의무 탐지 추가
+        result["disclosure_check"] = run_disclosure_check(listing["ad_text"])
 
         # 가격 비교 (timeout 10초)
         sigungu_code = _resolve_sigungu(listing["address"])

@@ -13,6 +13,8 @@ from google.genai import types
 # 프롬프트 파일 로드
 PROMPT_PATH = Path(__file__).parent.parent.parent / "prompts" / "extract_v1.txt"
 SYSTEM_PROMPT = PROMPT_PATH.read_text(encoding="utf-8")
+DISCLOSURE_PROMPT_PATH = Path(__file__).parent.parent.parent / "prompts" / "disclosure_v1.txt"
+DISCLOSURE_PROMPT = DISCLOSURE_PROMPT_PATH.read_text(encoding="utf-8")
 
 PYEONG_TO_M2 = 3.3058
 
@@ -100,3 +102,45 @@ def extract_with_llm(ad_text: str) -> dict:
     except Exception as e:
         print(f"[llm_extractor] 추출 실패: {e}")
         return {}
+    
+DISCLOSURE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "exaggeration_phrases": {
+            "type": "array",
+            "items": {"type": "object", "properties": {
+                "phrase": {"type": "string"},
+                "category": {"type": "string"},
+            }, "required": ["phrase", "category"]},
+        },
+        "required_items": {
+            "type": "array",
+            "items": {"type": "object", "properties": {
+                "item": {"type": "string"},
+                "present": {"type": "boolean"},
+            }, "required": ["item", "present"]},
+        },
+    },
+    "required": ["exaggeration_phrases", "required_items"],
+}
+
+def detect_disclosure_llm(ad_text: str) -> dict:
+    """LLM으로 과장(변형)/명시의무 탐지"""
+    if not ad_text or not ad_text.strip():
+        return {"exaggeration_phrases": [], "required_items": []}
+    try:
+        client = _get_client()
+        response = client.models.generate_content(
+            model="gemini-flash-lite-latest",
+            contents=ad_text,
+            config=types.GenerateContentConfig(
+                system_instruction=DISCLOSURE_PROMPT,
+                temperature=0,
+                response_mime_type="application/json",
+                response_schema=DISCLOSURE_SCHEMA,
+            ),
+        )
+        return json.loads(response.text)
+    except Exception as e:
+        print(f"[detect_disclosure_llm] 실패: {e}")
+        return {"exaggeration_phrases": [], "required_items": []}

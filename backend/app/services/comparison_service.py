@@ -1,9 +1,9 @@
 # backend/app/services/comparison_service.py
 
 import re
-from app.services.comparison import compare_listing_with_ledger   # 대조만 (verify_listing 아님)
-from app.services.llm_extractor import extract_with_llm            # LLM 추출
-from app.services.comparison import extract_listing_fields 
+from app.services.comparison import compare_listing_with_ledger, extract_listing_fields
+from app.services.llm_extractor import extract_with_llm, detect_disclosure_llm
+from app.services.exaggeration_dict import match_exaggerations
 
 # 명세서 4-2 기준 항목별 메타데이터
 FIELD_META = {
@@ -168,3 +168,37 @@ def normalize_main_use(value: str) -> str | None:
     if "고시원" in v:   return "고시원"
     
     return value   # 매칭 안 되면 원본 유지
+
+def run_disclosure_check(ad_text: str) -> dict:
+    """과장 표현: 규칙 기반 + LLM 이중 체크 / 명시의무: LLM"""
+    # 1. 규칙 기반 (항상)
+    rule_matches = match_exaggerations(ad_text)
+
+    # 2. LLM
+    llm_result = detect_disclosure_llm(ad_text)
+    llm_exaggerations = llm_result.get("exaggeration_phrases", [])
+
+    # ③ 규칙 + LLM 합치기 (phrase 기준 중복 제거, 규칙 우선)
+    merged = {}
+    for e in rule_matches:
+        merged[e["phrase"]] = {**e, "method": "rule"}
+    for e in llm_exaggerations:
+        phrase = e["phrase"]
+        if phrase not in merged:   # 규칙에 없는 것만 LLM으로 추가
+            merged[phrase] = {
+                "phrase": phrase,
+                "category": e.get("category", ""),
+                "method": "llm",
+            }
+        else:
+            merged[phrase]["method"] = "rule+llm"
+
+    exaggerations = list(merged.values())
+    missing = [r for r in llm_result.get("required_items", []) if not r["present"]]
+
+    return {
+        "exaggeration_phrases": exaggerations,
+        "required_items": llm_result.get("required_items", []),
+        "missing_count": len(missing),
+        "risk_level": "확인 필요" if exaggerations or missing else "특이사항 없음",
+    }
