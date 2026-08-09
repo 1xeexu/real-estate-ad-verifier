@@ -10,7 +10,7 @@ function Map({ listings, onSelect }) {
     const loadMap = () => {
       window.kakao.maps.load(() => {
         const map = new window.kakao.maps.Map(mapRef.current, {
-          center: new window.kakao.maps.LatLng(37.2820, 127.0451),
+          center: new window.kakao.maps.LatLng(37.2820, 126.9943),
           level: 7,
         });
 
@@ -25,7 +25,7 @@ function Map({ listings, onSelect }) {
               const markerContent = document.createElement("div");
               markerContent.style.cssText = "cursor: pointer; transform: translate(-50%, -100%);";
               markerContent.innerHTML = `
-                <svg width="28" height="36" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg width="20" height="26" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M14 0C6.27 0 0 6.27 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.27 21.73 0 14 0Z" fill="#111827"/>
                   <circle cx="14" cy="14" r="5" fill="white"/>
                 </svg>

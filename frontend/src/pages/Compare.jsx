@@ -56,11 +56,15 @@ function Compare({ verificationId, onBack }) {
     <div className="min-h-screen bg-gray-50">
       {/* 헤더 */}
       <header className="border-b border-gray-200 bg-white sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-6 py-3 flex items-center justify-between">
+        <div className="relative px-6 py-3 flex items-center justify-between">
           <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900">
             <ArrowLeft className="w-4 h-4" /> 목록
           </button>
-          <h1 className="text-sm font-semibold text-gray-900">대조 결과</h1>
+
+          <h1 className="absolute left-1/2 -translate-x-1/2 text-sm font-semibold text-gray-900">
+            대조 결과
+          </h1>
+
           <button
             onClick={handleExport}
             disabled={!canExport || exporting}
@@ -74,7 +78,8 @@ function Compare({ verificationId, onBack }) {
 
       <main className="max-w-4xl mx-auto px-6 py-6 space-y-4">
         {status === "processing" && (
-          <div className="border border-gray-200 rounded-lg bg-white p-10 text-center text-gray-500">
+          <div className="flex flex-col items-center justify-center text-center py-32 text-gray-500">
+            <Loader2 className="w-8 h-8 animate-spin mb-4 text-gray-400" />
             <p className="text-sm font-medium text-gray-700">공적 장부 대조 중…</p>
             <p className="text-xs mt-1">건축물대장 · 실거래가 · 광고 문구를 대조하고 있습니다.</p>
           </div>

@@ -29,10 +29,10 @@ function Search({ onVerified }) {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="h-screen flex flex-col bg-white overflow-hidden">
       {/* 헤더 */}
       <header className="border-b border-gray-200 bg-white sticky top-0 z-10">
-        <div className="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <HousePlus className="w-6 h-6 text-gray-900" />
             <div>
@@ -47,8 +47,9 @@ function Search({ onVerified }) {
       </header>
 
       {/* 좌: 리스트, 우: 지도 */}
-      <div className="max-w-[1400px] mx-auto lg:grid lg:grid-cols-2">
-        <div className="p-4 space-y-3 lg:h-[calc(100vh-73px)] lg:overflow-y-auto">
+      <div className="flex-1 flex overflow-hidden">
+        {/* 리스트 (이것만 스크롤) */}
+        <div className="w-1/2 p-4 space-y-3 overflow-y-auto">
           {loading
             ? [...Array(6)].map((_, i) => (
                 <div key={i} className="h-24 rounded-lg bg-gray-100 animate-pulse" />
@@ -61,7 +62,9 @@ function Search({ onVerified }) {
                 />
               ))}
         </div>
-        <div className="h-[55vh] lg:h-[calc(100vh-73px)] border-t lg:border-t-0 lg:border-l border-gray-200">
+
+        {/* 지도 */}
+        <div className="w-1/2 relative border-l border-gray-200">
           {!loading && <Map listings={listings} onSelect={handleOpen} />}
         </div>
       </div>
