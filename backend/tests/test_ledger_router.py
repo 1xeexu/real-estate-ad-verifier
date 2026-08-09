@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from fastapi.responses import JSONResponse
 
@@ -36,12 +36,14 @@ NORMAL_RESULT = {
 
 
 class LedgerRouterTest(unittest.TestCase):
-    @patch("app.routers.ledger.get_ledger_data")
+    @patch("app.routers.ledger.get_ledger_data_with_cache")
     def test_get_ledger_success(
         self,
-        mock_get_ledger_data,
+        mock_get_ledger_data_with_cache,
     ):
-        mock_get_ledger_data.return_value = NORMAL_RESULT
+        mock_db = MagicMock()
+
+        mock_get_ledger_data_with_cache.return_value = NORMAL_RESULT
 
         response = get_ledger(
             sigungu_code="41135",
@@ -50,6 +52,7 @@ class LedgerRouterTest(unittest.TestCase):
             ji="0",
             plat_gb_cd="0",
             dong_ho="105동 503호",
+            db=mock_db,
         )
 
         self.assertTrue(response["success"])
@@ -58,7 +61,8 @@ class LedgerRouterTest(unittest.TestCase):
             "105동",
         )
 
-        mock_get_ledger_data.assert_called_once_with(
+        mock_get_ledger_data_with_cache.assert_called_once_with(
+            mock_db,
             sigungu_code="41135",
             bjdong_code="11000",
             bun="542",
@@ -67,12 +71,14 @@ class LedgerRouterTest(unittest.TestCase):
             dong_ho="105동 503호",
         )
 
-    @patch("app.routers.ledger.get_ledger_data")
+    @patch("app.routers.ledger.get_ledger_data_with_cache")
     def test_ledger_not_found_returns_404(
         self,
-        mock_get_ledger_data,
+        mock_get_ledger_data_with_cache,
     ):
-        mock_get_ledger_data.side_effect = (
+        mock_db = MagicMock()
+
+        mock_get_ledger_data_with_cache.side_effect = (
             LedgerNotFoundError()
         )
 
@@ -81,6 +87,7 @@ class LedgerRouterTest(unittest.TestCase):
             bjdong_code="11000",
             bun="9999",
             ji="0",
+            db=mock_db,
         )
 
         self.assertIsInstance(response, JSONResponse)
@@ -94,12 +101,14 @@ class LedgerRouterTest(unittest.TestCase):
             "LEDGER_NOT_FOUND",
         )
 
-    @patch("app.routers.ledger.get_ledger_data")
+    @patch("app.routers.ledger.get_ledger_data_with_cache")
     def test_unit_not_identifiable_returns_422(
         self,
-        mock_get_ledger_data,
+        mock_get_ledger_data_with_cache,
     ):
-        mock_get_ledger_data.return_value = {
+        mock_db = MagicMock()
+
+        mock_get_ledger_data_with_cache.return_value = {
             **NORMAL_RESULT,
             "exclusive_areas": [],
             "warnings": [
@@ -116,6 +125,7 @@ class LedgerRouterTest(unittest.TestCase):
             bun="542",
             ji="0",
             dong_ho="105동 999호",
+            db=mock_db,
         )
 
         self.assertIsInstance(response, JSONResponse)
@@ -128,12 +138,14 @@ class LedgerRouterTest(unittest.TestCase):
             "UNIT_NOT_IDENTIFIABLE",
         )
 
-    @patch("app.routers.ledger.get_ledger_data")
+    @patch("app.routers.ledger.get_ledger_data_with_cache")
     def test_external_api_error_returns_502(
         self,
-        mock_get_ledger_data,
+        mock_get_ledger_data_with_cache,
     ):
-        mock_get_ledger_data.side_effect = (
+        mock_db = MagicMock()
+
+        mock_get_ledger_data_with_cache.side_effect = (
             LedgerExternalApiError()
         )
 
@@ -142,6 +154,7 @@ class LedgerRouterTest(unittest.TestCase):
             bjdong_code="11000",
             bun="542",
             ji="0",
+            db=mock_db,
         )
 
         self.assertIsInstance(response, JSONResponse)
