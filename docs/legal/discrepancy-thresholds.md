@@ -2,7 +2,6 @@
 
 버전: v1.1  
 최종 수정: 2026-07-30  
-관련 문서: `docs/legal/disclosure-checklist.md`, `docs/legal/exaggeration-dictionary.md`
 
 ---
 
