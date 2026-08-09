@@ -91,7 +91,7 @@ function Compare({ verificationId, onBack }) {
           </div>
         )}
 
-{status === "completed" && result && (
+        {status === "completed" && result && (
           <>
             {/* 매물 정보 카드 */}
             {listing && (
