@@ -98,7 +98,7 @@ def generate_checklist(listing: dict, comparison_result: dict | None = None) -> 
         custom_items = llm_result.get("custom_items", [])
 
     # 공통 항목
-    common_items = get_common_checklist()
+    common_items = _sort_custom(get_common_checklist())
 
     return {
         "custom_items": _sort_custom(custom_items),
