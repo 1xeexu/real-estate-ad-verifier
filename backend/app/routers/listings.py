@@ -7,6 +7,7 @@ from datetime import datetime
 import concurrent.futures
 from app.core.mock_store import store
 from app.services.comparison_service import run_structured_comparison, run_disclosure_check
+from app.services.checklist_service import generate_checklist
 from app.services.listing_store import load_listings, get_listing as get_listing_data
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
 from app.services.address_service import resolve_address_to_params
@@ -75,7 +76,10 @@ def run_verification_task(verification_id: str, listing: dict):
 
         # 과장표현/명시의무 탐지 추가
         result["disclosure_check"] = run_disclosure_check(listing["ad_text"], listing)
-
+        
+        # 맞춤형 현장 체크리스트 생성 (맞춤 + 공통)
+        result["checklist"] = generate_checklist(listing, result)
+        
         # 가격 비교 (timeout 10초)
         sigungu_code = _resolve_sigungu(listing["address"])
         if sigungu_code and listing.get("monthly_rent_krw"):
