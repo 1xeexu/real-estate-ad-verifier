@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.database import engine, Base
 from app.models import listing, image, verification, comparison, ledger_cache
 
-from app.routers import address, ledger, listings, verification as verification_router, stats
+from app.routers import address, ledger, listings, verification as verification_router, stats, price
 
 Base.metadata.create_all(bind=engine)   # 테이블 생성
 
@@ -30,6 +30,7 @@ app.include_router(ledger.router,              prefix=API_PREFIX)
 app.include_router(listings.router,            prefix=API_PREFIX)
 app.include_router(verification_router.router, prefix=API_PREFIX)
 app.include_router(stats.router,               prefix=API_PREFIX)
+app.include_router(price.router, prefix="/api/v1")
 
 @app.get("/")
 def health():
