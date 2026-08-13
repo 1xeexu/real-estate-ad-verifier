@@ -124,7 +124,7 @@ function Compare({ verificationId, onBack }) {
             </div>
 
             <ComparisonTable comparisons={result.comparisons} />
-            <PriceComparison price_comparison={result.price_comparison} />
+            <PriceComparison price_comparison={result.price_comparison} listingId={result.listing_id} />
             <ExaggerationCheck phrases={result.disclosure_check?.exaggeration_phrases} />
             <DisclosureCheck disclosure={result.disclosure_check} />
 
