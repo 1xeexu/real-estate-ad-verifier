@@ -7,6 +7,7 @@ import ComparisonTable from "../components/ComparisonTable";
 import PriceComparison from "../components/PriceComparison";
 import ExaggerationCheck from "../components/ExaggerationCheck";
 import DisclosureCheck from "../components/DisclosureCheck";
+import Checklist from "../components/Checklist";
 import ReportDocument from "../components/ReportDocument";
 import { exportElementToPdf } from "../pdfReport";
 import { formatKrw } from "../utils";
@@ -127,6 +128,7 @@ function Compare({ verificationId, onBack }) {
             <PriceComparison price_comparison={result.price_comparison} listingId={result.listing_id} />
             <ExaggerationCheck phrases={result.disclosure_check?.exaggeration_phrases} />
             <DisclosureCheck disclosure={result.disclosure_check} />
+            <Checklist checklist={result.checklist} />
 
             {/* 하단 PDF 버튼 */}
             <div className="border-t border-gray-200 pt-4">
