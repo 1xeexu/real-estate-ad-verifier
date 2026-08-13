@@ -144,3 +144,51 @@ def detect_disclosure_llm(ad_text: str) -> dict:
     except Exception as e:
         print(f"[detect_disclosure_llm] 실패: {e}")
         return {"exaggeration_phrases": [], "required_items": []}
+    
+CHECKLIST_PROMPT_PATH = Path(__file__).parent.parent.parent / "prompts" / "checklist_v1.txt"
+CHECKLIST_PROMPT = CHECKLIST_PROMPT_PATH.read_text(encoding="utf-8")
+
+CHECKLIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "custom_items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "priority": {"type": "string"},
+                    "category": {"type": "string"},
+                    "item":     {"type": "string"},
+                    "reason":   {"type": "string"},
+                    "how":      {"type": "string"},
+                },
+                "required": ["priority", "category", "item", "reason", "how"],
+            },
+        },
+    },
+    "required": ["custom_items"],
+}
+
+def generate_checklist_llm(payload: dict) -> dict:
+    """
+    매물 정보 + 규칙 신호(payload) → 맞춤형 체크리스트 항목
+    실패 시 빈 항목 반환
+    """
+    if not payload:
+        return {"custom_items": []}
+    try:
+        client = _get_client()
+        response = client.models.generate_content(
+            model="gemini-flash-lite-latest",
+            contents=json.dumps(payload, ensure_ascii=False),
+            config=types.GenerateContentConfig(
+                system_instruction=CHECKLIST_PROMPT,
+                temperature=0,
+                response_mime_type="application/json",
+                response_schema=CHECKLIST_SCHEMA,
+            ),
+        )
+        return json.loads(response.text)
+    except Exception as e:
+        print(f"[generate_checklist_llm] 실패: {e}")
+        return {"custom_items": []}
