@@ -20,7 +20,7 @@ function PriorityBadge({ priority }) {
 
 function CheckItem({ item }) {
   return (
-    <div className="border border-gray-200 rounded-lg p-3">
+    <div className="pdf-block border border-gray-200 rounded-lg p-3">
       <div className="flex items-start gap-2">
         <PriorityBadge priority={item.priority} />
         <div className="min-w-0">
