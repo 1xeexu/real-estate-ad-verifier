@@ -110,15 +110,63 @@ def run_comparison(ad_text, ledger_data, dong_ho=None, use_llm=True):
     
 def parse_claimed_floor(floor_str: str) -> int | None:
     """
-    102동 13층/15층 → 13 변환
+    claimed_floor에서 해당 층을 추출한다.
+
+    예:
+    - "단일동 3층/7층" -> 3
+    - "반지하/3층" -> -1
+    - "B1/5층" -> -1
+    - "지하 2층/5층" -> -2
     """
     if not floor_str:
         return None
-    m = re.search(r'(\d+)층\s*/', floor_str)
-    if m:
-        return int(m.group(1))
-    m = re.search(r'(\d+)층', floor_str)
-    return int(m.group(1)) if m else None
+
+    # "/" 앞부분만 '해당 층'으로 해석한다.
+    current_floor_part = floor_str.split("/", 1)[0].strip()
+
+    # 현재 프로젝트에서는 지하층을 음수로 표현한다.
+    if "반지하" in current_floor_part:
+        return -1
+
+    basement_match = re.search(
+        r"B\s*(\d+)",
+        current_floor_part,
+        re.IGNORECASE,
+    )
+    if basement_match:
+        return -int(basement_match.group(1))
+
+    basement_match = re.search(
+        r"지하\s*(\d+)층",
+        current_floor_part,
+    )
+    if basement_match:
+        return -int(basement_match.group(1))
+
+    floor_match = re.search(r"(\d+)층", current_floor_part)
+    return int(floor_match.group(1)) if floor_match else None
+
+
+def parse_claimed_total_floors(floor_str: str) -> int | None:
+    """
+    claimed_floor에서 "/" 뒤의 전체 층수를 추출한다.
+
+    예:
+    - "단일동 3층/7층" -> 7
+    - "반지하/3층" -> 3
+    - "B1/5층" -> 5
+    """
+    if not floor_str or "/" not in floor_str:
+        return None
+
+    total_floor_part = floor_str.split("/", 1)[1].strip()
+    total_floor_match = re.search(r"(\d+)층", total_floor_part)
+
+    return (
+        int(total_floor_match.group(1))
+        if total_floor_match
+        else None
+    )
 
 def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) -> dict:
     """
@@ -131,8 +179,17 @@ def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) ->
     floor = parse_claimed_floor(listing.get("claimed_floor"))
     if floor is not None:
         advertised["floor"] = floor
+
+    total_floors = parse_claimed_total_floors(
+        listing.get("claimed_floor")
+    )
+    if total_floors is not None:
+        advertised["total_floors"] = total_floors
+
     if listing.get("building_type"):
-        advertised["main_use"] = listing["building_type"]
+        advertised["main_use"] = normalize_main_use(
+            listing["building_type"]
+        )
     if listing.get("claimed_built_date"):
         advertised["approval_date"] = listing["claimed_built_date"]
 
