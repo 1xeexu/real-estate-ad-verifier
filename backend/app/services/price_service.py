@@ -90,7 +90,10 @@ def fetch_nearby_transactions(
     sigungu_code: str,
     bjdong_name: Optional[str] = None,
     months_back: int = 6,
+    min_area_m2: Optional[float] = None,
     max_area_m2: Optional[float] = DEFAULT_MAX_AREA_M2,
+    property_types: Optional[list[str]] = None,
+    trade_type: Optional[str] = None,
 ) -> pd.DataFrame:
     """시군구코드 기준 최근 N개월 전월세 실거래를 모아 반환.
 
@@ -99,9 +102,12 @@ def fetch_nearby_transactions(
     """
     api = _get_api()
     start_ym, end_ym = _recent_year_months(months_back)
-
+    
+    # 조회할 유형: 지정 없으면 전체
+    types_to_fetch = property_types if property_types else RENTAL_PROPERTY_TYPES
+    
     frames = []
-    for property_type in RENTAL_PROPERTY_TYPES:
+    for property_type in types_to_fetch:
         try:
             df = api.get_data(
                 property_type=property_type,
@@ -132,7 +138,14 @@ def fetch_nearby_transactions(
     if max_area_m2 is not None and "전용면적" in result.columns:
         area = pd.to_numeric(result["전용면적"], errors="coerce")
         result = result[area <= max_area_m2]
-
+        
+    if trade_type and "월세금액" in result.columns:
+        rent = pd.to_numeric(result["월세금액"], errors="coerce").fillna(0)
+        if trade_type == "월세":
+            result = result[rent > 0]
+        elif trade_type == "전세":
+            result = result[rent == 0]
+            
     return result
 
 
@@ -142,12 +155,19 @@ def get_price_comparison(
     advertised_monthly_rent_krw: int,
     bjdong_name: Optional[str] = None,
     months_back: int = 6,
+    min_area_m2: Optional[float] = None,
+    max_area_m2: Optional[float] = DEFAULT_MAX_AREA_M2,
+    property_types: Optional[list[str]] = None,
+    trade_type: Optional[str] = None,
 ) -> dict:
     """api-specification.md 4-2 `price_comparison` 스키마와 동일한 dict 반환.
 
     라우터(verification.py 등)에서 그대로 응답 필드에 넣으면 됨.
     """
-    df = fetch_nearby_transactions(sigungu_code, bjdong_name, months_back)
+    df = fetch_nearby_transactions(
+        sigungu_code, bjdong_name, months_back,
+        min_area_m2, max_area_m2, property_types, trade_type,
+    )
 
     if df.empty:
         return {
