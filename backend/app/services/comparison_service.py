@@ -7,7 +7,7 @@ from app.services.exaggeration_dict import check_disclosure_rule, match_exaggera
 
 # 명세서 4-2 기준 항목별 메타데이터
 FIELD_META = {
-    "exclusive_area_m2": {"label": "전용면적",   "unit": "m2", "ledger_field": "전유공용면적 · 전유면적"},
+    "exclusive_area_m2": {"label": "전용면적",   "unit": "㎡", "ledger_field": "전유공용면적 · 전유면적"},
     "floor":             {"label": "층수",       "unit": None, "ledger_field": "층별개요 · 층구분"},
     "approval_date":     {"label": "사용승인일", "unit": None, "ledger_field": "표제부 · 사용승인일"},
     "main_use":          {"label": "주용도",     "unit": None, "ledger_field": "표제부 · 주용도"},
