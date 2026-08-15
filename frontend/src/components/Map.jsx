@@ -2,106 +2,93 @@
 
 import { useEffect, useRef } from "react";
 import { formatKrw } from "../utils";
+import coords from "../data/coords.json";
+
+const CENTER = { lat: 37.2794, lng: 127.0159 };
 
 function Map({ listings, onSelect }) {
   const mapRef = useRef(null);
+  const mapObj = useRef(null);
 
   useEffect(() => {
-    const loadMap = () => {
-      window.kakao.maps.load(() => {
-        const map = new window.kakao.maps.Map(mapRef.current, {
-          center: new window.kakao.maps.LatLng(37.2820, 126.9943),
-          level: 7,
-        });
+    if (!window.google || !window.google.maps) return;
 
-        const geocoder = new window.kakao.maps.services.Geocoder();
-
-        listings.forEach((listing) => {
-          geocoder.addressSearch(listing.address, (result, status) => {
-            if (status === window.kakao.maps.services.Status.OK) {
-              const coords = new window.kakao.maps.LatLng(result[0].y, result[0].x);
-
-              // 커스텀 마커
-              const markerContent = document.createElement("div");
-              markerContent.style.cssText = "cursor: pointer; transform: translate(-50%, -100%);";
-              markerContent.innerHTML = `
-                <svg width="20" height="26" viewBox="0 0 28 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M14 0C6.27 0 0 6.27 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.27 21.73 0 14 0Z" fill="#111827"/>
-                  <circle cx="14" cy="14" r="5" fill="white"/>
-                </svg>
-              `;
-
-              // 커스텀 오버레이로 마커 표시
-              const customMarker = new window.kakao.maps.CustomOverlay({
-                position: coords,
-                content: markerContent,
-                yAnchor: 1,
-              });
-              customMarker.setMap(map);
-
-              // hover 정보 카드
-              const infoContent = document.createElement("div");
-              infoContent.style.display = "none";
-              infoContent.innerHTML = `
-                <div style="
-                  position: relative;
-                  transform: translate(-50%, calc(-100% - 42px));
-                  background: white;
-                  border: 1px solid #e5e7eb;
-                  border-radius: 8px;
-                  padding: 10px 12px;
-                  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-                  white-space: nowrap;
-                  font-family: sans-serif;
-                  pointer-events: none;
-                ">
-                  <div style="font-size: 11px; color: #9ca3af; margin-bottom: 2px;">
-                    ${listing.listing_id} · ${listing.building_type}
-                  </div>
-                  <div style="font-size: 13px; font-weight: 600; color: #111827;">
-                    ${listing.address}
-                  </div>
-                  <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">
-                    전용 ${listing.advertised_area_m2}m² · 보증 ${formatKrw(listing.deposit_krw)} · 월세 ${formatKrw(listing.monthly_rent_krw)}
-                  </div>
-                </div>
-              `;
-
-              const infoOverlay = new window.kakao.maps.CustomOverlay({
-                position: coords,
-                content: infoContent,
-                yAnchor: 1,
-                zIndex: 10,
-              });
-              infoOverlay.setMap(map);
-
-              // hover 이벤트
-              markerContent.addEventListener("mouseenter", () => {
-                infoContent.style.display = "block";
-              });
-              markerContent.addEventListener("mouseleave", () => {
-                infoContent.style.display = "none";
-              });
-
-              // 클릭 → 대조
-              markerContent.addEventListener("click", () => {
-                onSelect(listing.listing_id);
-              });
-            }
-          });
-        });
+    // 지도 생성
+    if (!mapObj.current) {
+      mapObj.current = new window.google.maps.Map(mapRef.current, {
+        center: CENTER,
+        zoom: 13,
+        disableDefaultUI: true,
+        zoomControl: true,
+        clickableIcons: false,
       });
+    }
+    const map = mapObj.current;
+
+    // 물방울 SVG 마커 아이콘
+    const markerIcon = {
+      url:
+        "data:image/svg+xml;charset=UTF-8," +
+        encodeURIComponent(`
+          <svg width="28" height="36" viewBox="0 0 28 36" xmlns="http://www.w3.org/2000/svg">
+            <path d="M14 0C6.27 0 0 6.27 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.27 21.73 0 14 0Z" fill="#111827"/>
+            <circle cx="14" cy="14" r="5" fill="white"/>
+          </svg>
+        `),
+      scaledSize: new window.google.maps.Size(20, 26),
+      anchor: new window.google.maps.Point(10, 26),
     };
 
-    if (window.kakao && window.kakao.maps) {
-      loadMap();
-    } else {
-      const script = document.querySelector('script[src*="dapi.kakao.com"]');
-      if (script) {
-        script.addEventListener("load", loadMap);
-        return () => script.removeEventListener("load", loadMap);
-      }
-    }
+    // hover 정보창 (공용 1개 재사용)
+    const infoWindow = new window.google.maps.InfoWindow({
+      disableAutoPan: true,
+    });
+
+    const markers = [];
+
+    listings.forEach((listing) => {
+      const c = coords[listing.listing_id];
+      if (!c) return; // 좌표 없는 매물 건너뜀
+
+      const marker = new window.google.maps.Marker({
+        position: { lat: c.lat, lng: c.lng },
+        map,
+        icon: markerIcon,
+      });
+
+      const infoHtml = `
+        <div style="font-family: sans-serif; padding: 2px 4px; white-space: nowrap;">
+          <div style="font-size: 11px; color: #9ca3af; margin-bottom: 2px;">
+            ${listing.listing_id} · ${listing.building_type}
+          </div>
+          <div style="font-size: 13px; font-weight: 600; color: #111827;">
+            ${listing.address}
+          </div>
+          <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">
+            전용 ${listing.advertised_area_m2}m² · 보증 ${formatKrw(listing.deposit_krw)} · 월세 ${formatKrw(listing.monthly_rent_krw)}
+          </div>
+        </div>
+      `;
+
+      marker.addListener("mouseover", () => {
+        infoWindow.setContent(infoHtml);
+        infoWindow.open(map, marker);
+      });
+      marker.addListener("mouseout", () => {
+        infoWindow.close();
+      });
+      marker.addListener("click", () => {
+        onSelect(listing.listing_id);
+      });
+
+      markers.push(marker);
+    });
+
+    // 클린업: 마커 제거 (listings 바뀔 때 중복 방지)
+    return () => {
+      markers.forEach((m) => m.setMap(null));
+      infoWindow.close();
+    };
   }, [listings, onSelect]);
 
   return <div ref={mapRef} style={{ width: "100%", height: "100%" }} />;
