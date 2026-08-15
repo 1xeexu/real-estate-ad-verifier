@@ -156,13 +156,13 @@ CHECKLIST_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "priority": {"type": "string"},
+                    "tier":     {"type": "string"},
                     "category": {"type": "string"},
                     "item":     {"type": "string"},
                     "reason":   {"type": "string"},
                     "how":      {"type": "string"},
                 },
-                "required": ["priority", "category", "item", "reason", "how"],
+                "required": ["tier", "category", "item", "reason", "how"],
             },
         },
     },
