@@ -192,3 +192,49 @@ def generate_checklist_llm(payload: dict) -> dict:
     except Exception as e:
         print(f"[generate_checklist_llm] 실패: {e}")
         return {"custom_items": []}
+
+# 전입신고 불가 여부 판정 (규칙 보조용 LLM)
+MOVEIN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "no_move_in": {"type": "boolean"},
+        "evidence":   {"type": "string", "nullable": True},
+    },
+    "required": ["no_move_in"],
+}
+
+_MOVEIN_PROMPT = """너는 부동산 광고에서 '전입신고 불가' 신호를 판별하는 도구야.
+광고 문구에 전입신고가 불가능하거나 제한된다는 의미가 있으면 no_move_in=true로 판단해.
+
+전입신고 불가로 볼 수 있는 표현 예시:
+- "전입신고 불가", "전입 불가", "전입 안됨", "전입안되요", "전입신고 안돼요"
+- "전입신고 어려움", "전입 X", "전입신고는 협의"
+- "잠만 자는 방", "잠만 주무실 분" (주거용 전입이 어려운 정황)
+
+주의:
+- 전입신고가 가능하다거나 언급이 없으면 no_move_in=false.
+- 확실하지 않으면 false. 억지로 true로 하지 마.
+- evidence에는 판단 근거가 된 광고 속 표현을 그대로 넣어(없으면 null).
+
+광고 문구만 보고 판단해. JSON만 출력해."""
+
+def detect_no_move_in_llm(ad_text: str) -> dict:
+    """광고 문구에서 전입신고 불가 신호 판정"""
+    if not ad_text or not ad_text.strip():
+        return {"no_move_in": False, "evidence": None}
+    try:
+        client = _get_client()
+        response = client.models.generate_content(
+            model="gemini-flash-lite-latest",
+            contents=ad_text,
+            config=types.GenerateContentConfig(
+                system_instruction=_MOVEIN_PROMPT,
+                temperature=0,
+                response_mime_type="application/json",
+                response_schema=MOVEIN_SCHEMA,
+            ),
+        )
+        return json.loads(response.text)
+    except Exception as e:
+        print(f"[detect_no_move_in_llm] 실패: {e}")
+        return {"no_move_in": False, "evidence": None}

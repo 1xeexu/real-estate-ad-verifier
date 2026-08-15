@@ -2,10 +2,24 @@
 
 from app.services.checklist_templates import (get_common_checklist, TIER_META, TIER_ORDER)
 from app.services.comparison_service import parse_claimed_floor
-from app.services.llm_extractor import generate_checklist_llm
+from app.services.llm_extractor import generate_checklist_llm, detect_no_move_in_llm
 
 PRIORITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 TIER_RANK = {t: i for i, t in enumerate(TIER_ORDER)}
+
+# 전입신고 불가 규칙 패턴
+_NO_MOVE_IN_PATTERNS = [
+    "전입신고불가", "전입불가", "전입안됨", "전입안되", "전입안돼",
+    "전입신고안", "전입신고어려", "전입어려", "전입x", "전입X",
+    "전입신고협의", "잠만자", "잠만주무",
+]
+
+def _detect_no_move_in_rule(ad_text: str) -> bool:
+    """광고 문구에서 전입신고 불가 패턴을 규칙으로 탐지"""
+    if not ad_text:
+        return False
+    normalized = ad_text.replace(" ", "")
+    return any(p in normalized for p in _NO_MOVE_IN_PATTERNS)
 
 def _extract_signals(listing: dict, comparison_result: dict | None) -> list[dict]:
     signals = []
@@ -27,6 +41,21 @@ def _extract_signals(listing: dict, comparison_result: dict | None) -> list[dict
             "reason_hint": "근린생활시설은 주거용이 아니어서 전입신고·전세대출이 제한될 수 있음(근생빌라 위험)",
         })
 
+    # 전입신고 불가 명시 (계약 위험) : 규칙 매칭 + LLM 보조
+    ad_text = listing.get("ad_text") or ""
+    no_move_in = _detect_no_move_in_rule(ad_text)
+    if not no_move_in and ad_text.strip():
+        # 규칙이 못 잡았을 때만 LLM 보조
+        llm_move = detect_no_move_in_llm(ad_text)
+        no_move_in = llm_move.get("no_move_in", False)
+    if no_move_in:
+        signals.append({
+            "type": "no_move_in",
+            "tier": "tier1",
+            "fact": "광고에 전입신고가 불가하거나 제한된다는 내용이 있습니다.",
+            "reason_hint": "전입신고가 안 되면 확정일자·우선변제권을 확보할 수 없어 보증금 보호가 어려움",
+        })
+    
     # claimed_floor: 1층/반지하
     floor = parse_claimed_floor(listing.get("claimed_floor"))
     floor_str = listing.get("claimed_floor") or ""
