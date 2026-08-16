@@ -11,6 +11,7 @@ from app.services.listing_store import load_listings, get_listing as get_listing
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
 from app.services.address_service import resolve_address_to_params
 from app.services.ledger_cache_service import get_ledger_data_with_cache
+from app.services.ledger_risk_service import analyze_ledger_risk
 from app.core.database import SessionLocal
 
 def _resolve_sigungu(address: str) -> str | None:
@@ -65,17 +66,43 @@ def run_verification_task(verification_id: str, listing: dict):
 
         # 대조 (실제 대장으로)
         if ledger_data:
-            result = run_structured_comparison(listing, ledger_data, dong_ho=None)
+            result = run_structured_comparison(
+                listing,
+                ledger_data,
+                dong_ho=None,
+            )
+
+            result["ledger_risk"] = analyze_ledger_risk(
+                ledger_data
+            )
         else:
             result = {
-                "comparisons": [], "matched_count": 0, "mismatch_count": 0,
-                "unverifiable_count": 0, "extraction_method": "structured",
-                "note": "대장 조회 불가 (주소 변환 실패 또는 API 오류)",
+                "comparisons": [],
+                "matched_count": 0,
+                "mismatch_count": 0,
+                "unverifiable_count": 0,
+                "extraction_method": "structured",
+                "note": (
+                    "대장 조회 불가 "
+                    "(주소 변환 실패 또는 API 오류)"
+                ),
+                "ledger_risk": {
+                    "status": "unavailable",
+                    "signals": [],
+                    "signal_count": 0,
+                    "has_check_required": False,
+                    "note": (
+                        "대장 조회 불가로 대장 기반 "
+                        "위험정보를 확인할 수 없습니다."
+                    ),
+                },
             }
 
         # 과장표현/명시의무 탐지 추가
-        result["disclosure_check"] = run_disclosure_check(listing["ad_text"], listing)
-
+        result["disclosure_check"] = run_disclosure_check(
+            listing["ad_text"],
+            listing,
+        )
         # 가격 비교 (timeout 10초)
         sigungu_code = _resolve_sigungu(listing["address"])
         if sigungu_code and listing.get("monthly_rent_krw"):
