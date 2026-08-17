@@ -1,3 +1,37 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.report-print {
+  display: none;
+}
+
+@media print {
+  /* 인쇄 시: 리포트 외 전부 숨김 */
+  body * {
+    visibility: hidden;
+  }
+  .report-print,
+  .report-print * {
+    visibility: visible;
+  }
+  .report-print {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+
+  /* 섹션이 페이지 중간에서 잘리지 않도록 */
+  .pdf-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* 페이지 여백 + 쪽번호 자리 */
+  @page {
+    size: A4;
+    margin: 12mm 10mm 16mm 10mm;
+  }
+}
