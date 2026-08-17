@@ -1,0 +1,59 @@
+{
+  "dataset": {
+    "total_listings": 166
+  },
+  "lookup_eligibility": {
+    "eligible": 161,
+    "not_eligible": 5,
+    "eligible_rate_percent": 97.0
+  },
+  "ledger_lookup": {
+    "attempted": 161,
+    "success": 160,
+    "failure": 1,
+    "coverage_percent": 99.4,
+    "external_api_calls": 123,
+    "memory_cache_reuse": 38
+  },
+  "comparison": {
+    "success_listings": 160,
+    "failure_listings": 0,
+    "listings_with_mismatch": 35,
+    "listings_with_unverifiable": 2,
+    "listings_all_core_unverifiable": 0
+  },
+  "field_breakdown": {
+    "total_floors": {
+      "label": "전체 층수",
+      "match": 150,
+      "mismatch": 10,
+      "unverifiable": 0
+    },
+    "approval_date": {
+      "label": "사용승인일",
+      "match": 144,
+      "mismatch": 16,
+      "unverifiable": 0
+    },
+    "main_use": {
+      "label": "주용도",
+      "match": 145,
+      "mismatch": 13,
+      "unverifiable": 2
+    }
+  },
+  "ledger_risk": {
+    "non_residential_use": 68,
+    "multifamily_house": 10
+  },
+  "errors": {
+    "LedgerNotFoundError": 1
+  },
+  "notes": [
+    "핵심 대조 평가는 전체 층수, 사용승인일, 주용도 3개 항목만 사용",
+    "전용면적과 해당 층은 호수 정보 부재 등으로 핵심 대조 평가에서 제외",
+    "지번이 없어 대장 조회가 불가능한 매물은 커버리지 분모에서 제외",
+    "위반건축물 여부는 광고 표시값이며 현재 공개 API로 독립 검증할 수 없어 자동 대조 및 ledger_risk에서 제외",
+    "본 결과는 조회 커버리지와 대조 결과 분포이며 정답 라벨 기반 정확도를 의미하지 않음"
+  ]
+}

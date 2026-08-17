@@ -98,6 +98,46 @@ class LedgerRiskServiceTest(unittest.TestCase):
 
         self.assertIn("MULTIFAMILY_HOUSE", codes)
 
+    def test_residential_main_use_with_neighborhood_facility_not_flagged(self):
+        building_info = {
+            "main_purpose": "단독주택",
+            "detail_purpose": "단독주택[9가구],근린생활시설",
+        }
+
+        result = detect_non_residential_use(
+            building_info
+        )
+
+        self.assertIsNone(result)
+
+    def test_apartment_with_neighborhood_facility_not_flagged(self):
+        building_info = {
+            "main_purpose": "공동주택",
+            "detail_purpose": "공동주택, 근린생활시설",
+        }
+
+        result = detect_non_residential_use(
+            building_info
+        )
+
+        self.assertIsNone(result)
+
+    def test_non_residential_main_use_still_flagged(self):
+        building_info = {
+            "main_purpose": "제2종근린생활시설",
+            "detail_purpose": "근린생활시설, 단독주택",
+        }
+
+        result = detect_non_residential_use(
+            building_info
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            result["code"],
+            "NON_RESIDENTIAL_USE",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
