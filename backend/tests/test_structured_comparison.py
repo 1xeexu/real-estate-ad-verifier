@@ -4,6 +4,8 @@ from app.services.comparison_service import (
     normalize_main_use,
     parse_claimed_floor,
     parse_claimed_total_floors,
+    flatten_ledger,
+    normalize_main_use,
     run_structured_comparison,
 )
 
@@ -92,6 +94,101 @@ class StructuredComparisonTest(unittest.TestCase):
             "match",
         )
 
+    def test_normalize_lodging_variants(self):
+        self.assertEqual(
+            normalize_main_use(
+                "생활숙박시설"
+            ),
+            "숙박시설",
+        )
+
+        self.assertEqual(
+            normalize_main_use(
+                "생활형 숙박시설"
+            ),
+            "숙박시설",
+        )
+
+        self.assertEqual(
+            normalize_main_use(
+                "관광숙박시설(가족형호텔)"
+            ),
+            "숙박시설",
+        )
+
+    def test_normalize_urban_living_housing(self):
+        self.assertEqual(
+            normalize_main_use(
+                "도시형생활주택"
+            ),
+            "공동주택",
+        )
+
+    def test_ledger_detail_purpose_detects_multifamily(self):
+        ledger_data = {
+            "building_info": {
+                "main_purpose": "단독주택",
+                "detail_purpose": (
+                    "단독주택(다가구주택-6가구)"
+                ),
+                "approval_date": None,
+                "total_floors_above": None,
+            },
+            "exclusive_areas": [],
+        }
+
+        flat = flatten_ledger(
+            ledger_data
+        )
+
+        self.assertEqual(
+            flat["main_use"],
+            "단독주택",
+        )
+
+    def test_ledger_detail_purpose_detects_gosiwon(self):
+        ledger_data = {
+            "building_info": {
+                "main_purpose": (
+                    "제2종근린생활시설"
+                ),
+                "detail_purpose": (
+                    "제2종근린생활시설(고시원)"
+                ),
+                "approval_date": None,
+                "total_floors_above": None,
+            },
+            "exclusive_areas": [],
+        }
+
+        flat = flatten_ledger(
+            ledger_data
+        )
+
+        self.assertEqual(
+            flat["main_use"],
+            "근린생활시설",
+        )
+
+
+    def test_normalize_multifamily_to_detached_house(self):
+        self.assertEqual(
+            normalize_main_use("다가구주택"),
+            "단독주택",
+        )
+
+
+    def test_normalize_multiseed_to_multiunit_house(self):
+        self.assertEqual(
+            normalize_main_use("다세대주택"),
+            "공동주택",
+        )
+
+
+    def test_generic_house_is_unverifiable(self):
+        self.assertIsNone(
+            normalize_main_use("주택")
+        )
 
 if __name__ == "__main__":
     unittest.main()

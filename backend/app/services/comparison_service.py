@@ -33,8 +33,13 @@ def flatten_ledger(ledger_data: dict, dong_ho: str | None = None) -> dict:
             
     # 건물 기본정보
     info = ledger_data.get("building_info", {})
-    if info.get("main_purpose"):
-        flat["main_use"] = info["main_purpose"]
+
+    normalized_main_use = normalize_ledger_main_use(
+    info
+    )
+
+    if normalized_main_use:
+        flat["main_use"] = normalized_main_use
     if info.get("approval_date"):
         flat["approval_date"] = info["approval_date"]
     if info.get("total_floors_above"):
@@ -211,21 +216,107 @@ def run_structured_comparison(listing: dict, ledger_data: dict, dong_ho=None) ->
     
 def normalize_main_use(value: str) -> str | None:
     """
-    용도 표기를 표준값으로 - 대장('단독주택-다가구주택')·광고('다가구주택') 통일
+    광고/대장의 용도 표현을 '주용도' 비교용 상위 범주로 정규화한다.
+
+    세부 유형 자체를 비교하는 것이 아니라,
+    건축물대장 표제부의 주용도 수준에서 비교한다.
     """
     if not value:
         return None
-    
-    v = value.replace(" ", "")
-    if "다가구" in v:   return "다가구주택"
-    if "다세대" in v:   return "다세대주택"
-    if "오피스텔" in v or "업무시설" in v: return "오피스텔"
-    if "아파트" in v or "공동주택" in v: return "공동주택"
-    if "단독주택" in v: return "단독주택"
-    if "근린생활" in v or "근생" in v: return "근린생활시설"
-    if "고시원" in v:   return "고시원"
-    
-    return value   # 매칭 안 되면 원본 유지
+
+    v = re.sub(r"\s+", "", str(value))
+
+    # 너무 포괄적이거나 복합적인 광고 표기는
+    # 특정 주용도로 단정하지 않는다.
+    if v in {"주택", "상가주택"}:
+        return None
+
+    # 오피스텔은 업무시설과 구분해서 처리
+    if "오피스텔" in v:
+        return "오피스텔"
+
+    # 근린생활시설의 세부 유형
+    # 고시원도 주용도 비교에서는 근린생활시설 계열로 본다.
+    if (
+        "근린생활" in v
+        or "근생" in v
+        or "고시원" in v
+    ):
+        return "근린생활시설"
+
+    if "교육연구시설" in v:
+        return "교육연구시설"
+
+    # 생활숙박시설, 가족호텔 등
+    if (
+        "숙박시설" in v
+        or "생활숙박" in v
+        or "생활형숙박" in v
+        or "관광숙박" in v
+        or "가족호텔" in v
+    ):
+        return "숙박시설"
+
+    # 공동주택의 세부 유형
+    if (
+        "도시형생활주택" in v
+        or "다세대" in v
+        or "공동주택" in v
+        or "아파트" in v
+    ):
+        return "공동주택"
+
+    # 단독주택의 세부 유형
+    if (
+        "다가구" in v
+        or "단독주택" in v
+    ):
+        return "단독주택"
+
+    if "업무시설" in v:
+        return "업무시설"
+
+    return v
+
+
+def normalize_ledger_main_use(
+    building_info: dict,
+) -> str | None:
+    """
+    대장 주용도를 광고와 비교할 상위 범주로 정규화한다.
+
+    원칙적으로 main_purpose를 사용한다.
+    단, 오피스텔은 대장 main_purpose가 업무시설이고
+    detail_purpose에 오피스텔이 표시되는 경우가 있어
+    해당 경우만 세부용도를 보조적으로 사용한다.
+    """
+    main_purpose = (
+        building_info.get("main_purpose")
+        or ""
+    )
+
+    detail_purpose = (
+        building_info.get("detail_purpose")
+        or ""
+    )
+
+    detail = re.sub(
+        r"\s+",
+        "",
+        str(detail_purpose),
+    )
+
+    normalized_main = normalize_main_use(
+        main_purpose
+    )
+
+    if (
+        normalized_main == "업무시설"
+        and "오피스텔" in detail
+    ):
+        return "오피스텔"
+
+    return normalized_main
 
 def run_disclosure_check(ad_text: str, listing: dict = None) -> dict:
     """과장 표현, 명시의무 확인: 규칙 기반 + LLM 이중 체크"""

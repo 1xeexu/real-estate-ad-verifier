@@ -41,28 +41,48 @@ def detect_non_residential_use(
     building_info: dict,
 ) -> dict | None:
     """
-    주거용 매물에서 추가 확인이 필요한 비주거 용도 표현을 찾는다.
+    건축물대장 주용도를 기준으로
+    주거용도 확인이 필요한 경우를 탐지한다.
 
-    오피스텔은 대장에서 '업무시설'로 표시될 수 있으므로
-    오피스텔인 경우 업무시설 자체만으로 신호를 만들지 않는다.
+    세부용도에 근린생활시설이 일부 포함되어 있다는 이유만으로
+    주거 건물 전체를 비주거 용도로 판정하지 않는다.
     """
-    purpose = _purpose_text(building_info)
+    main_purpose = _normalize_text(
+        building_info.get("main_purpose")
+    )
+    detail_purpose = _normalize_text(
+        building_info.get("detail_purpose")
+    )
 
-    if not purpose:
+    if not main_purpose and not detail_purpose:
         return None
 
-    # 오피스텔은 업무시설로 등록되는 경우가 있으므로 예외 처리
-    if "오피스텔" in purpose:
+    # 오피스텔은 대장상 업무시설로 등록되는 경우가 있으므로 제외
+    if "오피스텔" in detail_purpose:
         return None
 
     matched_keyword = next(
         (
             keyword
             for keyword in NON_RESIDENTIAL_KEYWORDS
-            if keyword in purpose
+            if keyword in main_purpose
         ),
         None,
     )
+
+    # 주용도가 비어 있는 경우에만 세부용도를 보조적으로 사용
+    if (
+        matched_keyword is None
+        and not main_purpose
+    ):
+        matched_keyword = next(
+            (
+                keyword
+                for keyword in NON_RESIDENTIAL_KEYWORDS
+                if keyword in detail_purpose
+            ),
+            None,
+        )
 
     if matched_keyword is None:
         return None
