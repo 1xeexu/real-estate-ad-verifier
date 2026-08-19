@@ -43,7 +43,7 @@ function Map({ listings, onSelect }) {
     const infoWindow = new window.google.maps.InfoWindow({
       disableAutoPan: true,
     });
-
+    let closeTimer = null;
     const markers = [];
 
     listings.forEach((listing) => {
@@ -71,11 +71,18 @@ function Map({ listings, onSelect }) {
       `;
 
       marker.addListener("mouseover", () => {
+        if (closeTimer) {
+          clearTimeout(closeTimer);
+          closeTimer = null;
+        }
         infoWindow.setContent(infoHtml);
         infoWindow.open(map, marker);
       });
       marker.addListener("mouseout", () => {
-        infoWindow.close();
+        closeTimer = setTimeout(() => {
+          infoWindow.close();
+          closeTimer = null;
+        }, 120);
       });
       marker.addListener("click", () => {
         onSelect(listing.listing_id);
@@ -86,6 +93,7 @@ function Map({ listings, onSelect }) {
 
     // 클린업: 마커 제거 (listings 바뀔 때 중복 방지)
     return () => {
+      if (closeTimer) clearTimeout(closeTimer);
       markers.forEach((m) => m.setMap(null));
       infoWindow.close();
     };
