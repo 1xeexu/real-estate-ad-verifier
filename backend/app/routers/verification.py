@@ -33,4 +33,5 @@ def get_verification(verification_id: str):
         "price_comparison": result.get("price_comparison"),
         "disclosure_check": result.get("disclosure_check"),
         "ledger_risk": result.get("ledger_risk"),
+        "checklist": result.get("checklist"),
     })

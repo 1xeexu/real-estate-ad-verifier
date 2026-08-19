@@ -1,12 +1,14 @@
 // frontend/src/pages/Compare.jsx
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { ArrowLeft, FileDown, Loader2 } from "lucide-react";
 import { getVerification, fetchListings } from "../api";
 import ComparisonTable from "../components/ComparisonTable";
 import PriceComparison from "../components/PriceComparison";
 import ExaggerationCheck from "../components/ExaggerationCheck";
 import DisclosureCheck from "../components/DisclosureCheck";
+import LedgerRisk from "../components/LedgerRisk";
+import Checklist from "../components/Checklist";
 import ReportDocument from "../components/ReportDocument";
 import { exportElementToPdf } from "../pdfReport";
 import { formatKrw } from "../utils";
@@ -15,8 +17,6 @@ function Compare({ verificationId, onBack }) {
   const [status, setStatus] = useState("processing");
   const [result, setResult] = useState(null);
   const [listing, setListing] = useState(null);
-  const [exporting, setExporting] = useState(false);
-  const reportRef = useRef(null);
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -41,13 +41,7 @@ function Compare({ verificationId, onBack }) {
   }, [verificationId]);
 
   const handleExport = async () => {
-    if (!reportRef.current) return;
-    setExporting(true);
-    try {
-      await exportElementToPdf(reportRef.current, `대조리포트_${result.listing_id}.pdf`);
-    } finally {
-      setExporting(false);
-    }
+    window.print();
   };
 
   const canExport = status === "completed" && result && listing;
@@ -67,10 +61,10 @@ function Compare({ verificationId, onBack }) {
 
           <button
             onClick={handleExport}
-            disabled={!canExport || exporting}
+            disabled={!canExport}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-gray-900 text-white text-sm font-medium disabled:bg-gray-300 hover:bg-gray-700"
           >
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+             <FileDown className="w-4 h-4" />
             리포트 PDF 저장
           </button>
         </div>
@@ -124,18 +118,20 @@ function Compare({ verificationId, onBack }) {
             </div>
 
             <ComparisonTable comparisons={result.comparisons} />
+            <LedgerRisk ledgerRisk={result.ledger_risk} />
             <PriceComparison price_comparison={result.price_comparison} listingId={result.listing_id} />
             <ExaggerationCheck phrases={result.disclosure_check?.exaggeration_phrases} />
             <DisclosureCheck disclosure={result.disclosure_check} />
-
+            <Checklist checklist={result.checklist} />
+            
             {/* 하단 PDF 버튼 */}
             <div className="border-t border-gray-200 pt-4">
               <button
                 onClick={handleExport}
-                disabled={!canExport || exporting}
+                disabled={!canExport}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-gray-900 text-white text-sm font-medium disabled:bg-gray-300 hover:bg-gray-700"
               >
-                {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+                <FileDown className="w-4 h-4" />
                 리포트 PDF 저장
               </button>
 
@@ -147,12 +143,12 @@ function Compare({ verificationId, onBack }) {
         )}
       </main>
 
-      {/* PDF 캡처용 숨겨진 리포트 (화면 밖에 위치) */}
-      <div style={{ position: "fixed", left: "-99999px", top: 0 }}>
-        <div ref={reportRef}>
-          {listing && result && <ReportDocument listing={listing} result={result} />}
+      {/* 인쇄용 리포트 (평소 숨김, 인쇄 시에만 표시) */}
+      {listing && result && (
+        <div className="report-print">
+          <ReportDocument listing={listing} result={result} />
         </div>
-      </div>
+      )}
     </div>
   );
 }

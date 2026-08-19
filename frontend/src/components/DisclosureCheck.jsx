@@ -5,7 +5,7 @@ import { METHOD_LABEL } from "../utils";
 function DisclosureCheck({ disclosure }) {
   if (!disclosure) return null;
   return (
-    <Section number="4" title="명시의무 항목" subtitle="공인중개사 의무 표시 항목의 누락 여부를 점검합니다.">
+    <Section number="5" title="명시의무 항목" subtitle="공인중개사 의무 표시 항목의 누락 여부를 점검합니다.">
       <div className="flex items-center justify-between mb-3">
         <span className="text-sm text-gray-600">
           누락 항목 <span className="font-semibold text-gray-900">{disclosure.missing_count}건</span>

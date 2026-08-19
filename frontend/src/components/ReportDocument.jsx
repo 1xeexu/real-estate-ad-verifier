@@ -4,19 +4,21 @@ import ComparisonTable from "./ComparisonTable";
 import PriceComparison from "./PriceComparison";
 import ExaggerationCheck from "./ExaggerationCheck";
 import DisclosureCheck from "./DisclosureCheck";
+import LedgerRisk from "./LedgerRisk";
+import Checklist from "./Checklist";
 import { formatKrw } from "../utils";
 
 function ReportDocument({ listing, result }) {
   return (
     <div style={{ width: "794px", fontFamily: "sans-serif" }} className="bg-white p-10 text-gray-900">
       {/* 리포트 제목 */}
-      <div className="border-b border-gray-200 pb-4 mb-5">
-        <h1 className="text-xl font-bold">허위매물 대조 분석 리포트</h1>
+      <div className="pdf-block border-b border-gray-200 pb-4 mb-5">
+        <h1 className="text-xl font-bold">매물 정보 대조 분석 리포트</h1>
         <p className="text-xs text-gray-500 mt-1">Fake Estate AI · 공적 장부 대조 결과</p>
       </div>
 
       {/* 매물 정보 */}
-      <div className="grid grid-cols-[140px_1fr] gap-y-1.5 text-sm mb-6">
+      <div className="pdf-block grid grid-cols-[140px_1fr] gap-y-1.5 text-sm mb-6">
         <div className="text-gray-500">매물 ID</div><div className="font-medium">{listing.listing_id}</div>
         <div className="text-gray-500">주소</div><div className="font-medium">{listing.address}</div>
         <div className="text-gray-500">건물유형</div><div className="font-medium">{listing.building_type}</div>
@@ -26,15 +28,17 @@ function ReportDocument({ listing, result }) {
         <div className="text-gray-500">광고 문구</div><div className="font-medium">{listing.ad_text}</div>
       </div>
 
-      {/* 4개 섹션 (화면과 동일 컴포넌트 재사용) */}
+      {/* 섹션 (화면과 동일 컴포넌트 재사용) */}
       <div className="space-y-4">
         <ComparisonTable comparisons={result.comparisons} />
+        <LedgerRisk ledgerRisk={result.ledger_risk} />
         <PriceComparison price_comparison={result.price_comparison} />
         <ExaggerationCheck phrases={result.disclosure_check?.exaggeration_phrases} />
         <DisclosureCheck disclosure={result.disclosure_check} />
+        <Checklist checklist={result.checklist} />
       </div>
 
-      <p className="mt-6 pt-4 border-t border-gray-200 text-[11px] text-gray-500 leading-relaxed">
+      <p className="pdf-block mt-6 pt-4 border-t border-gray-200 text-[11px] text-gray-500 leading-relaxed">
         본 결과는 광고값과 공적 장부의 대조 결과이며 허위매물 판정이 아닙니다. 계약 전 직접 확인이 필요합니다.
       </p>
     </div>
