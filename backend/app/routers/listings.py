@@ -7,6 +7,8 @@ from datetime import datetime
 import concurrent.futures
 from app.core.mock_store import store
 from app.services.comparison_service import run_structured_comparison, run_disclosure_check
+from app.services.ledger_risk_service import analyze_ledger_risk
+from app.services.checklist_service import generate_checklist
 from app.services.listing_store import load_listings, get_listing as get_listing_data
 from app.services.price_service import get_price_comparison, SUWON_SIGUNGU_CODE
 from app.services.address_service import resolve_address_to_params
@@ -34,8 +36,8 @@ def _get_price_with_timeout(sigungu_code, deposit, rent, timeout=10):
             return future.result(timeout=timeout)   # 10초 안에 안 오면 예외
         except concurrent.futures.TimeoutError:
             return {"note": "시세 조회 시간 초과 (10초)"}
-        except Exception as e:
-            return {"note": f"시세 조회 실패: {type(e).__name__}: {e}"}
+        except Exception:
+            return {"note": "실거래가를 조회할 수 없습니다"}
         
 def run_verification_task(verification_id: str, listing: dict):
     """백그라운드에서 실제 대장 대조 + 가격 비교 → store에 결과 저장"""
@@ -103,6 +105,10 @@ def run_verification_task(verification_id: str, listing: dict):
             listing["ad_text"],
             listing,
         )
+        
+        # 현장 확인 체크리스트 생성 (대조·과장·명시의무 결과를 재료로 사용)
+        result["checklist"] = generate_checklist(listing, result)
+        
         # 가격 비교 (timeout 10초)
         sigungu_code = _resolve_sigungu(listing["address"])
         if sigungu_code and listing.get("monthly_rent_krw"):

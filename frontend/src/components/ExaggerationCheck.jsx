@@ -4,7 +4,7 @@ import { METHOD_LABEL } from "../utils";
 function ExaggerationCheck({ phrases }) {
   const list = phrases || [];
   return (
-    <Section number="3" title="과장 표현 확인" subtitle="광고 문구 중 과장 가능성 표현을 규칙 및 AI로 탐지한 결과입니다.">
+    <Section number="4" title="과장 표현 확인" subtitle="광고 문구 중 과장 가능성 표현을 규칙 및 AI로 탐지한 결과입니다.">
       {list.length === 0 ? (
         <p className="text-sm text-gray-500">탐지된 과장 표현이 없습니다.</p>
       ) : (

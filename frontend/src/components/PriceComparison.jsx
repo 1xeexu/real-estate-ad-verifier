@@ -45,14 +45,20 @@ function PriceComparison({ price_comparison, listingId }) {
 
   if (!price) return null;
   const p = price;
-  const depDiff = (p.advertised_deposit_krw || 0) - (p.nearby_median_deposit_krw || 0);
-  const rentDiff = (p.advertised_monthly_rent_krw || 0) - (p.nearby_median_monthly_rent_krw || 0);
+
+  // 실거래가 조회 결과 유효성: 인근 거래가 없거나 중앙값이 없으면 '확인 불가'로 처리
+  const hasDeposit = p.nearby_median_deposit_krw != null;
+  const hasRent = p.nearby_median_monthly_rent_krw != null;
+  const hasAnyData = (p.nearby_transactions_count || 0) > 0 && (hasDeposit || hasRent);
+
+  const depDiff = hasDeposit ? (p.advertised_deposit_krw || 0) - p.nearby_median_deposit_krw : null;
+  const rentDiff = hasRent ? (p.advertised_monthly_rent_krw || 0) - p.nearby_median_monthly_rent_krw : null;
 
   const selectClass =
     "appearance-none text-xs text-gray-700 border border-gray-200 rounded-lg pl-3 pr-8 py-1.5 bg-white ";
 
   return (
-    <Section number="2" title="실거래가 비교" subtitle="국토교통부 실거래가 공개시스템의 인근 거래 데이터와 광고 가격을 비교합니다.">
+    <Section number="3" title="실거래가 비교" subtitle="국토교통부 실거래가 공개시스템의 인근 거래 데이터와 광고 가격을 비교합니다.">
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <span className="text-xs font-medium text-gray-500">비교 조건</span>
         <div className="relative">
@@ -87,22 +93,34 @@ function PriceComparison({ price_comparison, listingId }) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
-        <div>
-          <Row label="광고 보증금" value={formatKrw(p.advertised_deposit_krw)} highlight />
-          <Row label="인근 중위 보증금" value={formatKrw(p.nearby_median_deposit_krw)} />
-          <Row label="보증금 차이" value={`${depDiff >= 0 ? "+" : ""}${formatKrw(depDiff)}`} />
+      {!hasAnyData ? (
+        <div className="text-sm text-gray-500 py-2">
+          인근 실거래 데이터가 없어 시세를 비교할 수 없습니다.
         </div>
-        <div>
-          <Row label="광고 월세" value={formatKrw(p.advertised_monthly_rent_krw)} highlight />
-          <Row label="인근 중위 월세" value={formatKrw(p.nearby_median_monthly_rent_krw)} />
-          <Row label="월세 차이" value={`${rentDiff >= 0 ? "+" : ""}${formatKrw(rentDiff)}`} />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+          <div>
+            <Row label="광고 보증금" value={formatKrw(p.advertised_deposit_krw)} highlight />
+            <Row label="인근 중위 보증금" value={hasDeposit ? formatKrw(p.nearby_median_deposit_krw) : "확인 불가"} />
+            {depDiff != null && (
+              <Row label="보증금 차이" value={`${depDiff >= 0 ? "+" : ""}${formatKrw(depDiff)}`} />
+            )}
+          </div>
+          <div>
+            <Row label="광고 월세" value={formatKrw(p.advertised_monthly_rent_krw)} highlight />
+            <Row label="인근 중위 월세" value={hasRent ? formatKrw(p.nearby_median_monthly_rent_krw) : "확인 불가"} />
+            {rentDiff != null && (
+              <Row label="월세 차이" value={`${rentDiff >= 0 ? "+" : ""}${formatKrw(rentDiff)}`} />
+            )}
+          </div>
         </div>
-      </div>
-      <div className="mt-3 text-xs text-gray-500 space-y-0.5">
-        <p>비교 기준: {p.note}</p>
-        <p>인근 거래 수: {p.nearby_transactions_count?.toLocaleString()}건 · 출처: {p.source}</p>
-      </div>
+      )}
+
+      {hasAnyData && (
+        <p className="mt-3 text-xs text-gray-500">
+          인근 거래 {p.nearby_transactions_count?.toLocaleString()}건 · 출처: {p.source}
+        </p>
+      )}
     </Section>
   );
 }
